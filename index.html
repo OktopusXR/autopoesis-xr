@@ -144,14 +144,15 @@ canvas.webgl{touch-action:none}
    <label><input id="subs" type="checkbox" checked><span id="subsLabel">Subtítulos</span></label>
   </div>
   <div class="actions">
-   <button id="enter" class="primary" disabled>ENTRAR EN VR</button>
+   <button id="enter" class="primary" disabled>ENTRAR A LA EXPERIENCIA</button>
+   <button id="resumeInVR" type="button" hidden>Entrar en realidad virtual</button>
    <button id="previewBtn" type="button" disabled>EXPERIENCIA 360°</button>
    <button id="aboutBtn">SOBRE LA OBRA</button>
    <a id="lab" href="../autopoiesis-menu/">LABORATORIO VR</a>
   </div>
   <p id="status" role="status">Cargando la escena y el acceso a VR…</p>
   <div id="about" hidden>Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La autopoiesis describe cómo un sistema vivo produce y renueva los componentes que sostienen su propia organización. Aquí la red es una metáfora de esa capacidad. Tu gesto puede adelantar un pulso; la red sigue su propio ritmo.</div>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.36</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.37</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -177,8 +178,8 @@ async function initializeExperience(){
 const $=id=>document.getElementById(id);
 const enter=$('enter'),landing=$('landing'),status=$('status'),lang=$('lang'),subs=$('subs'),exitVR=$('exitVR');
 const copy={
- es:{tagline:'Recordar que somos del universo.',enter:'ENTRAR EN VR',about:'SOBRE LA OBRA',lab:'LABORATORIO VR',language:'Idioma',subtitles:'Subtítulos',ready:'Listo para Meta Quest 3. Entra para ver el vestíbulo VR.',unsupported:'Este navegador no permite VR inmersiva. Prueba en Meta Quest Browser.',loading:'Preparando experiencia inmersiva…',aboutText:'Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La red se teje, se deshace y se vuelve a formar con sus propios filamentos. Esa renovación evoca la autopoiesis de Maturana y Varela: una red viva produce y renueva lo que la sostiene. El encuentro con un cristal, con la red o con tu habitación cambia relaciones dentro de la obra. Lo más que humano nos invita a recordar que también somos seres del universo. Dos presencias de luz, inspiradas en Maturana y Varela, recorren esta dimensión.',menuTitle:'COSMO FUNGI',menuSubtitle:'Recordar que somos del universo.',explore:'EXPLORAR EL ENCUENTRO',languageVR:'IDIOMA: ',subsVR:'SUBTÍTULOS: ',exit:'SALIR DE VR',hint:'Acerca la mano al elemento · Selecciona con pinza o controlador',encounter:'Este mundo ya estaba aquí.',encounter2:'Su existencia no depende de nuestra mirada.',back:'VOLVER AL MENÚ'},
- en:{tagline:'Remembering that we belong to the universe.',enter:'ENTER VR',about:'ABOUT THE WORK',lab:'VR LAB',language:'Language',subtitles:'Subtitles',ready:'Ready for Meta Quest 3. Enter the VR vestibule.',unsupported:'Immersive VR is not available here. Open in Meta Quest Browser.',loading:'Preparing immersive experience…',aboutText:'An immersive experience of speculative nature, inspired by the autopoiesis of Humberto Maturana and Francisco Varela. Autopoiesis describes how a living system produces and renews the components that sustain its own organization. The network represents that capacity. Your gesture can bring the pulse forward; the network follows its own rhythm.',menuTitle:'COSMO FUNGI',menuSubtitle:'Remembering that we belong to the universe.',explore:'EXPLORE THE ENCOUNTER',languageVR:'LANGUAGE: ',subsVR:'SUBTITLES: ',exit:'EXIT VR',hint:'Approach the object with your hand · Select with a pinch or controller',encounter:'This world was already here.',encounter2:'Its existence does not depend on our gaze.',back:'BACK TO MENU'}
+ es:{tagline:'Recordar que somos del universo.',enter:'ENTRAR A LA EXPERIENCIA',about:'SOBRE LA OBRA',lab:'LABORATORIO VR',language:'Idioma',subtitles:'Subtítulos',ready:'Listo para Meta Quest 3. Entra para ver el vestíbulo VR.',unsupported:'Este navegador no permite VR inmersiva. Prueba en Meta Quest Browser.',loading:'Preparando experiencia inmersiva…',aboutText:'Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La red se teje, se deshace y se vuelve a formar con sus propios filamentos. Esa renovación evoca la autopoiesis de Maturana y Varela: una red viva produce y renueva lo que la sostiene. El encuentro con un cristal, con la red o con tu habitación cambia relaciones dentro de la obra. Lo más que humano nos invita a recordar que también somos seres del universo. Dos presencias de luz, inspiradas en Maturana y Varela, recorren esta dimensión.',menuTitle:'COSMO FUNGI',menuSubtitle:'Recordar que somos del universo.',explore:'EXPLORAR EL ENCUENTRO',languageVR:'IDIOMA: ',subsVR:'SUBTÍTULOS: ',exit:'SALIR DE VR',hint:'Acerca la mano al elemento · Selecciona con pinza o controlador',encounter:'Este mundo ya estaba aquí.',encounter2:'Su existencia no depende de nuestra mirada.',back:'VOLVER AL MENÚ'},
+ en:{tagline:'Remembering that we belong to the universe.',enter:'ENTER THE EXPERIENCE',about:'ABOUT THE WORK',lab:'VR LAB',language:'Language',subtitles:'Subtitles',ready:'Ready for Meta Quest 3. Enter the VR vestibule.',unsupported:'Immersive VR is not available here. Open in Meta Quest Browser.',loading:'Preparing immersive experience…',aboutText:'An immersive experience of speculative nature, inspired by the autopoiesis of Humberto Maturana and Francisco Varela. Autopoiesis describes how a living system produces and renews the components that sustain its own organization. The network represents that capacity. Your gesture can bring the pulse forward; the network follows its own rhythm.',menuTitle:'COSMO FUNGI',menuSubtitle:'Remembering that we belong to the universe.',explore:'EXPLORE THE ENCOUNTER',languageVR:'LANGUAGE: ',subsVR:'SUBTITLES: ',exit:'EXIT VR',hint:'Approach the object with your hand · Select with a pinch or controller',encounter:'This world was already here.',encounter2:'Its existence does not depend on our gaze.',back:'BACK TO MENU'}
 };
 try{lang.value=sessionStorage.getItem('autoXR.language')||'es';subs.checked=sessionStorage.getItem('autoXR.subtitles')!=='false'}catch{}
 let mode='menu',session=null,vrReady=false,menuReady=false,menuRoot,menuButtons=[],renderer,camera,scene,backButton;
@@ -190,6 +191,7 @@ const closingStart=fungiStart+fungiDuration;
 const closingDuration=19.5;
 let closingMenuReady=false;
 let roomLightProbe=null;
+let arAvailable=true,switchingToVR=false,mixedMenuOpen=false;
 function storyPhase(elapsed){
  if(elapsed<encounterDuration)return 'encounter';
  if(elapsed<encounterDuration+obsidianDuration)return 'obsidian';
@@ -240,6 +242,7 @@ function refreshDOM(){
  $('about').textContent=t().aboutText;exitVR.textContent=t().exit;
  const spanish=lang.value==='es';
  $('previewBtn').textContent=spanish?'EXPERIENCIA 360°':'360° EXPERIENCE';
+ $('resumeInVR').textContent=spanish?'Entrar en realidad virtual':'Enter virtual reality';
  $('previewVR').textContent=spanish?'Ver en realidad virtual':'View in virtual reality';
  $('previewVRStatus').textContent=t().unsupported;
  $('previewTitle').textContent=spanish?'Experiencia 360°':'360° Experience';
@@ -2060,7 +2063,11 @@ function rebuildMenu(){
  if(mixedReality){
   const es=lang.value==='es';
   if(portalOpenedAt!==null)addButton('returnPortal',es?'Volver a la red':'Return to the network',1.21,-.38,.55,.13);
-  else addButton('exit',p.exit,1.21,-.38,.51,.13);
+  else{
+   addButton('mixedMenu',es?'Menú':'Menu',.88,-.31,.28,.13);
+   addButton('exit',es?'Salir':'Exit',1.19,-.31,.28,.13);
+   if(mixedMenuOpen)addButton('switchToVR',es?'Cambiar a realidad virtual':'Switch to virtual reality',1.03,-.48,.66,.14);
+  }
   return;
  }
  if(mode==='end'&&!closingMenuReady)return;
@@ -2121,6 +2128,11 @@ function selectAction(action,target){
   rebuildMenu();
  }
 
+ if(action==='mixedMenu'&&mixedReality){mixedMenuOpen=!mixedMenuOpen;rebuildMenu();}
+ if(action==='switchToVR'&&mixedReality&&session&&!switchingToVR){
+  switchingToVR=true;
+  session.end().catch(error=>{switchingToVR=false;console.warn(error);});
+ }
  if(action==='openPortal')openPortal(now);
  if(action==='returnPortal')closePortal(now);
  if(action==='weave'&&mode==='fungi'&&target){
@@ -2412,6 +2424,8 @@ renderer.xr.addEventListener('sessionstart',()=>{
  previewPhase='menu';
  document.body.classList.add('invr');
  closingMenuReady=false;
+ mixedMenuOpen=false;
+ $('resumeInVR').hidden=true;
  mode='menu';menuReady=true;menuPlaced=false;pinchHeld=false;
 });
 renderer.xr.addEventListener('sessionend',()=>{
@@ -2427,6 +2441,11 @@ renderer.xr.addEventListener('sessionend',()=>{
  wristBracelet.visible=false;
  for(const hand of Object.values(livingHands))hand.root.visible=false;
  session=null;menuReady=false;menuPlaced=false;pinchHeld=false;landing.hidden=false;document.body.classList.remove('invr');enter.disabled=false;mode='menu';
+ if(switchingToVR){
+  switchingToVR=false;
+  $('resumeInVR').hidden=false;
+  enterImmersive('immersive-vr',false,true);
+ }
 });
 exitVR.addEventListener('click',()=>session?.end());
 let previous=performance.now();
@@ -2443,7 +2462,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.36', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.37', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -2595,7 +2614,7 @@ renderer.setAnimationLoop((now,frame)=>{
  renderer.render(scene,camera);
 });
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
-async function enterImmersive(kind,standaloneMR=false){
+async function enterImmersive(kind,standaloneMR=false,fromMixedMenu=false){
  if(!navigator.xr||enteringVR||session)return;
  soundtrack.wake();
  portalCapable=kind==='immersive-ar'&&!standaloneMR;
@@ -2622,12 +2641,18 @@ async function enterImmersive(kind,standaloneMR=false){
   if(session){try{await session.end()}catch{}}session=null;enter.disabled=false;
   enteringVR=false;mixedReality=false;portalCapable=false;scene.background=originalBackground;
   const message='WebXR: '+error.name+' — '+error.message;
-  setStatus(message);
+  setStatus(fromMixedMenu?(lang.value==='es'?'Pulsa Entrar en realidad virtual para continuar.':'Press Enter virtual reality to continue.'):message);
+  if(fromMixedMenu)$('resumeInVR').focus();
   $('previewVRStatus').textContent=message;
   $('previewVRStatus').hidden=false;
  }
 }
-enter.addEventListener('click',()=>enterImmersive('immersive-vr'));
+enter.addEventListener('click',()=>{
+ $('resumeInVR').hidden=true;
+ enterImmersive(arAvailable?'immersive-ar':'immersive-vr',arAvailable);
+});
+$('resumeInVR').addEventListener('click',()=>enterImmersive('immersive-vr'));
+navigator.xr?.isSessionSupported?.('immersive-ar').then(supported=>{arAvailable=supported;}).catch(()=>{});
 $('previewVR').addEventListener('click',()=>{
  const feedback=$('previewVRStatus');
  feedback.hidden=true;
@@ -2642,7 +2667,7 @@ $('previewVR').addEventListener('click',()=>{
 if(navigator.getAutoplayPolicy?.('audiocontext')==='allowed')soundtrack.wake();
 if(navigator.xr?.requestSession){
  enter.disabled=false;
- setStatus(lang.value==='es'?'Pulsa Entrar para abrir el recorrido en VR.':'Press Enter to open the VR experience.');
+ setStatus(lang.value==='es'?'Pulsa Entrar para comenzar la experiencia.':'Press Enter to start the experience.');
 }else{
  setStatus(t().unsupported);
 }
