@@ -151,7 +151,7 @@ canvas.webgl{touch-action:none}
   </div>
   <p id="status" role="status">Cargando la escena y el acceso a VR…</p>
   <div id="about" hidden>Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La autopoiesis describe cómo un sistema vivo produce y renueva los componentes que sostienen su propia organización. Aquí la red es una metáfora de esa capacidad. Tu gesto puede adelantar un pulso; la red sigue su propio ritmo.</div>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.46</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.47</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -2314,7 +2314,14 @@ const portalScript=[
  [9,18,'Los hilos se encuentran otra vez. Con lo que se desprende, la figura vuelve a tejerse.','The threads find one another again. From what falls away, the figure weaves itself anew.'],
  [18,26,'Mueves la mano y la luz cambia de rumbo. Cuando te quedas quieto, los hilos siguen tejiéndose.','You move your hand and the light shifts. When you grow still, the threads keep weaving.']
 ];
+const fungiReflection=[79,84,"Autopoiesis: la red se mantiene renovando sus propios filamentos.","Autopoiesis: the network sustains itself by renewing its own threads."];
+const closingReflection=[[0.75,9,"La red sigue tejiéndose. Nosotros también somos seres del universo.","The network keeps weaving. We too are beings of the universe."],[10,19,"Tal vez estamos recordando que siempre fuimos parte de este universo.","Perhaps we are remembering we always belonged to this universe."]];
+const closingPortalReflection=[0.75,9,"Como esa figura, existimos al renovar lo que nos sostiene.","Like that figure, we exist by renewing what sustains us."];
+const voiceCueOrder=[...thresholdScript,...narrationScript,...portalScript,fungiReflection,...closingReflection,closingPortalReflection];
+const voiceCueIndex=new Map(voiceCueOrder.map((cue,index)=>[cue,index]));
+const voiceSpriteCuts={"es":[[0,2.342333],[2.442333,2.699417],[5.24175,2.191042],[7.532792,2.214917],[9.847708,1.309542],[11.25725,1.168708],[12.525958,2.548708],[15.174667,2.990708],[18.265375,2.41225],[20.777625,2.353833],[23.231458,2.20425],[25.535708,2.189708],[27.825417,2.074917],[30.000333,1.658208],[31.758542,2.574083],[34.432625,4.198667],[38.731292,4.178792],[43.010083,3.5275],[46.637583,3.584042],[50.321625,3.364792],[53.786417,3.015292]],"en":[[0,2.737458],[2.837458,2.840042],[5.7775,2.889333],[8.766833,2.572833],[11.439667,1.88175],[13.421417,1.471167],[14.992583,4.687208],[19.779792,3.667917],[23.547708,2.761833],[26.409542,3.040875],[29.550417,2.366083],[32.0165,2.53925],[34.65575,2.550708],[37.306458,2.588],[39.994458,4.012],[44.106458,5.930708],[50.137167,5.623208],[55.860375,4.784042],[60.744417,4.140292],[64.984708,4.210958],[69.295667,4.189]]};
 const portalVoiceTracks=new Map();
+let storyVoiceWaitUntil=0;
 let portalVoiceContext=null,portalVoiceSource=null,portalVoiceCue=-1,portalVoiceLanguage='';
 let portalVoiceStart=null,portalVoiceWaitSince=null,portalVoiceRequested=false;
 const portalLanguage=()=>lang.value==='en'?'en':'es';
@@ -2330,23 +2337,28 @@ function unlockPortalVoice(){
 function preloadPortalVoice(language,retry=false){
  const context=portalVoiceContext;
  if(!context)return;
- const clips=portalVoiceTracks.get(language)||portalScript.map(()=>({buffer:null,state:'idle'}));
- portalVoiceTracks.set(language,clips);
- clips.forEach((clip,index)=>{
-  if(clip.state!=='idle'&&!(retry&&clip.state==='failed'))return;
-  clip.state='loading';
-  const url=new URL(`audio/portal-${language}-0${index+1}.mp3?v=r18.46`,document.baseURI);
-  fetch(url).then(response=>{
-   if(!response.ok)throw Error('Audio '+response.status);
-   return response.arrayBuffer();
-  }).then(data=>context.decodeAudioData(data)).then(buffer=>{
-   clip.buffer=buffer;
-   clip.state='ready';
-  }).catch(error=>{
-   clip.state='failed';
-   console.warn('[Cosmo Fungi] '+url,error);
-  });
+ const track=portalVoiceTracks.get(language)||{buffer:null,state:'idle'};
+ portalVoiceTracks.set(language,track);
+ if(track.state!=='idle'&&!(retry&&track.state==='failed'))return;
+ track.state='loading';
+ const url=new URL(`audio/story-${language}.mp3?v=r18.47`,document.baseURI);
+ fetch(url).then(response=>{
+  if(!response.ok)throw Error('Audio '+response.status);
+  return response.arrayBuffer();
+ }).then(data=>context.decodeAudioData(data)).then(buffer=>{
+  track.buffer=buffer;
+  track.state='ready';
+ }).catch(error=>{
+  track.state='failed';
+  console.warn('[Cosmo Fungi] '+url,error);
  });
+}
+function narrationCue(inPortal,phase,elapsed,returned){
+ if(inPortal)return portalScript.find(([start,end])=>elapsed>=start&&elapsed<end);
+ const age=phase==='fungi'?elapsed-fungiStart:phase==='end'?elapsed-closingStart:elapsed;
+ const script=phase==='encounter'?thresholdScript:phase==='fungi'?[...narrationScript,fungiReflection]:
+  phase==='end'?[returned?closingPortalReflection:closingReflection[0],closingReflection[1]]:[];
+ return script.find(([start,end])=>age>=start&&age<end);
 }
 function stopPortalVoice(){
  if(portalVoiceSource){
@@ -2357,41 +2369,41 @@ function stopPortalVoice(){
  portalVoiceCue=-1;
  portalVoiceLanguage='';
 }
-function updatePortalVoice(time){
+function playNarrationCue(cue,age,enabled){
  const context=portalVoiceContext,language=portalLanguage();
- const enabled=soundtrack.enabled||portalVoiceRequested;
+ const index=voiceCueIndex.get(cue);
+ if(!enabled||context?.state!=='running'||index===undefined){
+  stopPortalVoice();
+  return;
+ }
+ if(index===portalVoiceCue&&language===portalVoiceLanguage)return;
+ stopPortalVoice();
+ preloadPortalVoice(language);
+ const buffer=portalVoiceTracks.get(language)?.buffer;
+ if(!buffer)return;
+ const [clipStart,clipLength]=voiceSpriteCuts[language][index];
+ const offset=age-cue[0];
+ portalVoiceCue=index;
+ portalVoiceLanguage=language;
+ if(offset>=clipLength)return;
+ const source=context.createBufferSource();
+ source.buffer=buffer;
+ source.connect(context.destination);
+ source.start(context.currentTime+.012,clipStart+offset,Math.min(clipLength-offset,cue[1]-age));
+ portalVoiceSource=source;
+}
+function updatePortalVoice(time){
+ const language=portalLanguage(),enabled=soundtrack.enabled||portalVoiceRequested;
  if(portalVoiceStart===null){
   portalVoiceWaitSince??=time;
-  if(enabled&&(context?.state!=='running'||!portalVoiceTracks.get(language)?.[0]?.buffer)
+  if(enabled&&(portalVoiceContext?.state!=='running'||!portalVoiceTracks.get(language)?.buffer)
    &&time-portalVoiceWaitSince<4)return 0;
   portalVoiceStart=time;
   portalVoiceWaitSince=null;
  }
- const elapsed=Math.max(0,time-portalVoiceStart);
- const index=portalScript.findIndex(([start,end])=>elapsed>=start&&elapsed<end);
- if(!enabled||context?.state!=='running'||index<0){
-  stopPortalVoice();
-  return elapsed;
- }
- if(index===portalVoiceCue&&language===portalVoiceLanguage)return elapsed;
- stopPortalVoice();
- preloadPortalVoice(language);
- const buffer=portalVoiceTracks.get(language)?.[index]?.buffer;
- if(!buffer)return elapsed;
- const [start,end]=portalScript[index];
- const offset=elapsed-start;
- portalVoiceCue=index;
- portalVoiceLanguage=language;
- if(offset>=buffer.duration)return elapsed;
- const source=context.createBufferSource();
- source.buffer=buffer;
- source.connect(context.destination);
- source.start(context.currentTime+.012,offset,Math.min(buffer.duration-offset,end-elapsed));
- portalVoiceSource=source;
- return elapsed;
+ return Math.max(0,time-portalVoiceStart);
 }
 function onXRVoiceActivation(){
- if(!mixedReality)return;
  unlockPortalVoice();
  preloadPortalVoice(portalLanguage());
 }
@@ -2399,18 +2411,11 @@ function updateSubtitles(viewer,elapsed){
  const es=lang.value==='es';
  const age=mixedReality?elapsed:mode==='obsidian'?elapsed-encounterDuration:mode==='fungi'?elapsed-fungiStart:mode==='end'?elapsed-closingStart:elapsed;
  const feedbackAge=firstWeaveAt===null?Infinity:(performance.now()-firstWeaveAt)/1000;
- const cues=mixedReality?[]:mode==='fungi'?[
-  [79,84,es?'Autopoiesis: la red se mantiene renovando sus propios filamentos.':'Autopoiesis: the network sustains itself by renewing its own threads.']
- ]:mode==='end'?[
-  [.75,9,hasReturned?(es?'Como esa figura, existimos al renovar lo que nos sostiene.':'Like that figure, we exist by renewing what sustains us.'):(es?'La red sigue tejiéndose. Nosotros también somos seres del universo.':'The network keeps weaving. We too are beings of the universe.')],
-  [10,19,es?'Tal vez estamos recordando que siempre fuimos parte de este universo.':'Perhaps we are remembering we always belonged to this universe.']
- ]:[];
- const script=mixedReality?portalScript:mode==='fungi'?narrationScript:mode==='encounter'?thresholdScript:[];
- const authoredCue=viewer&&subs.checked&&script.find(([start,end])=>age>=start&&age<end);
- const cue=authoredCue?[authoredCue[0],authoredCue[1],authoredCue[es?2:3]]:
-  viewer&&cues.find(([start,end,,instruction])=>age>=start&&age<end&&(instruction||subs.checked));
+ const cue=narrationCue(mixedReality,mode,elapsed,hasReturned);
+ playNarrationCue(cue,age,soundtrack.enabled||(mixedReality&&portalVoiceRequested));
+ const authoredCue=viewer&&subs.checked&&cue;
  const feedback=!mixedReality&&viewer&&subs.checked&&!authoredCue&&mode==='fungi'&&feedbackAge>=0&&feedbackAge<6;
- const phrase=feedback?(es?'Tu gesto cambió este brote. Otros se tejen y se renuevan solos.':'Your gesture changed this bloom. Others weave and renew themselves.'):cue?cue[2]:'';
+ const phrase=feedback?(es?'Tu gesto cambió este brote. Otros se tejen y se renuevan solos.':'Your gesture changed this bloom. Others weave and renew themselves.'):authoredCue?authoredCue[es?2:3]:'';
  subtitlePanel.visible=Boolean(phrase);
  if(!phrase)return;
  if(phrase!==subtitlePhrase){
@@ -2425,7 +2430,7 @@ function updateSubtitles(viewer,elapsed){
  subtitlePosition.set(x,y,-1.68).applyQuaternion(subtitleOrientation);
  subtitlePanel.position.set(position.x,position.y,position.z).add(subtitlePosition);
  subtitlePanel.quaternion.copy(subtitleOrientation);
- subtitlePanel.material.opacity=mixedReality?1:feedback?Math.min(1,(6-feedbackAge)/.28):Math.min(1,(age-cue[0])/.22,(cue[1]-age)/.28);
+ subtitlePanel.material.opacity=mixedReality?1:feedback?Math.min(1,(6-feedbackAge)/.28):Math.min(1,(age-authoredCue[0])/.22,(authoredCue[1]-age)/.28);
 }
 // Guidance has its own sign, spatial lane and cue sound. The authored caption
 // timeline and the subtitle toggle affect narration independently.
@@ -2637,6 +2642,13 @@ renderer.setAnimationLoop((now,frame)=>{
  if(portalOpenedAt!==null&&(portalVoiceStart!==null
   ?now-portalVoiceStart*1000>=portalDuration
   :!mirrorPlaced&&now-portalOpenedAt>=portalDuration+4000))closePortal(now);
+ if(storyVoiceWaitUntil){
+  if(now>=storyVoiceWaitUntil||!soundtrack.enabled||portalVoiceTracks.get(portalLanguage())?.buffer){
+   storyVoiceWaitUntil=0;
+  }else{
+   encounterStart=now;
+  }
+ }
  const storyTime=mode==='menu'?0:Math.max(0,((portalOpenedAt??now)-encounterStart)/1000);
  const encounterTime=Math.min(encounterDuration,storyTime);
  if(mode==='encounter' && !encounterMeasured && frameInterval>0){
@@ -2646,7 +2658,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.46', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.47', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -2716,6 +2728,7 @@ renderer.setAnimationLoop((now,frame)=>{
      mrTarget.visible=true;
     }
     encounterStart=now;
+    if(!mixedReality&&soundtrack.enabled&&!portalVoiceTracks.get(portalLanguage())?.buffer)storyVoiceWaitUntil=now+4000;
     encounterMeasured=false;
     frameIntervals.length=0;
     rebuildMenu();
@@ -2795,7 +2808,7 @@ renderer.setAnimationLoop((now,frame)=>{
    updateSubtitles(viewer,portalElapsed);
    mrTarget.visible=menuPlaced&&!mrSeeded;
    mrTarget.scale.setScalar(1+.12*Math.sin(time*4));
-  }else updateSubtitles(viewer,Math.max(0,(now-encounterStart)/1000));
+  }else updateSubtitles(viewer,storyTime);
   updateInstruction(viewer,now,(now-encounterStart)/1000,sources);
   if(viewer&&now-lastAudioPose>45){soundtrack.hear(viewer,camera);lastAudioPose=now;}
  }
@@ -2814,10 +2827,11 @@ async function enterImmersive(kind,standaloneMR=false){
  portalVoiceRequested=false;
  portalVoiceStart=null;
  portalVoiceWaitSince=null;
- if(kind==='immersive-ar'&&soundtrack.enabled){
+ if(soundtrack.enabled){
   unlockPortalVoice();
   preloadPortalVoice(portalLanguage(),true);
  }
+ storyVoiceWaitUntil=0;
  portalCapable=kind==='immersive-ar'&&!standaloneMR;
  mixedReality=standaloneMR;
  mrSeeded=false;
