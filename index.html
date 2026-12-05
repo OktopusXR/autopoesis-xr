@@ -152,13 +152,14 @@ canvas.webgl{touch-action:none}
   </div>
   <p id="status" role="status">Cargando la escena y el acceso a VR…</p>
   <div id="about" hidden>Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La autopoiesis describe cómo un sistema vivo produce y renueva los componentes que sostienen su propia organización. Aquí la red es una metáfora de esa capacidad. Tu gesto puede adelantar un pulso; la red sigue su propio ritmo.</div>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.34</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.35</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
  <div class="previewToolbar">
   <strong id="previewTitle">Experiencia 360°</strong>
   <div>
+   <button id="previewVR" type="button">Ver en realidad virtual</button>
    <button id="previewSound" type="button" aria-pressed="true">Sonido</button>
    <button id="closePreview" type="button">Volver al inicio</button>
   </div>
@@ -169,6 +170,7 @@ canvas.webgl{touch-action:none}
   <button type="button" data-phase="fungi" aria-pressed="false">Cosmo Fungi</button>
   <button id="previewClosing" type="button" data-phase="end" aria-pressed="false">Cierre</button>
  </div>
+ <p id="previewVRStatus" role="status" hidden></p>
  <p id="previewHint">Arrastra para mirar alrededor. Elige una escena para explorar.</p>
 </nav>
 <button id="exitVR">SALIR DE VR</button>
@@ -192,6 +194,9 @@ const obsidianDuration=60;
 const fungiDuration=104;
 const fungiStart=encounterDuration+obsidianDuration;
 const closingStart=fungiStart+fungiDuration;
+const closingDuration=19.5;
+let closingMenuReady=false;
+let roomLightProbe=null;
 function storyPhase(elapsed){
  if(elapsed<encounterDuration)return 'encounter';
  if(elapsed<encounterDuration+obsidianDuration)return 'obsidian';
@@ -244,6 +249,8 @@ function refreshDOM(){
  $('about').textContent=t().aboutText;exitVR.textContent=t().exit;
  const spanish=lang.value==='es';
  $('previewBtn').textContent=spanish?'EXPERIENCIA 360°':'360° EXPERIENCE';
+ $('previewVR').textContent=spanish?'Ver en realidad virtual':'View in virtual reality';
+ $('previewVRStatus').textContent=t().unsupported;
  $('previewTitle').textContent=spanish?'Experiencia 360°':'360° Experience';
  $('previewEncounter').textContent=spanish?'Encuentro':'Encounter';
  $('previewClosing').textContent=spanish?'Cierre':'Closing';
@@ -261,11 +268,8 @@ class CosmoSound {
   this.enabled=true;
   this.phase='silent';
   this.emitters=[];
-  this.nextGrain=0;
   this.scoreIndex=-1;
   this.elapsedStart=0;
-  this.nextDetail=0;
-  this.detailStep=0;
  }
  wake(){
   if(!this.enabled)return;
@@ -323,7 +327,7 @@ class CosmoSound {
    const harmony=(.51+.49*Math.sin(angle))*(.11*Math.sin(87.3125*fundamental)+.085*Math.sin(130.8125*fundamental));
    const air=(.54+.46*Math.cos(angle*2+.9))*(.066*Math.sin(174.625*fundamental+.4*Math.sin(angle*2))+.035*Math.sin(220*fundamental));
    return pad+harmony+air;
-  });
+  },true);
   this.pad=this.sample(9,t=>{
    const w=2*Math.PI*130.8125*t;
    const attack=1-Math.exp(-t*1.6),release=Math.pow(Math.max(0,1-t/9),1.65);
@@ -355,11 +359,6 @@ class CosmoSound {
    const arc=2*Math.PI*(270*t+44*(1-Math.exp(-t*7)));
    return (1-Math.exp(-t*29))*Math.exp(-t*2.7)*(.46*Math.sin(arc)+.15*Math.sin(arc*.504)+.12*Math.sin(arc*1.43)*Math.exp(-t*5));
   });
-  this.detail=this.sample(.38,t=>{
-   const tap=Math.sin(2*Math.PI*(105*t+5*(1-Math.exp(-t*27))))*Math.exp(-t*19);
-   const grain=(Math.sin(2*Math.PI*690*t)+.44*Math.sin(2*Math.PI*997*t))*Math.exp(-t*33);
-   return (.35*tap+.12*grain)*Math.min(1,t*140)*Math.min(1,(.38-t)*45);
-  });
   if(ctx.createConvolver){
    const reverb=ctx.createConvolver(),wet=ctx.createGain();
    const samples=Math.floor(ctx.sampleRate*2.9);
@@ -372,7 +371,7 @@ class CosmoSound {
      data[i]=i>ctx.sampleRate*(.021+ch*.016)?low*Math.pow(1-i/samples,3.2):0;
     }
    }
-   reverb.buffer=impulse;wet.gain.value=.27;
+   reverb.buffer=impulse;wet.gain.value=.13;
    reverb.connect(wet).connect(this.master);this.reverb=reverb;
   }
   const source=ctx.createBufferSource();
@@ -385,11 +384,15 @@ class CosmoSound {
    this.emitters.push(p);
   }
  }
- sample(seconds,generate){
+ sample(seconds,generate,loop=false){
   const n=Math.ceil(this.ctx.sampleRate*seconds);
   const buffer=this.ctx.createBuffer(1,n,this.ctx.sampleRate);
   const channel=buffer.getChannelData(0);
-  for(let i=0;i<n;i++)channel[i]=generate(i/this.ctx.sampleRate,i,n);
+  const fade=Math.max(1,Math.round(this.ctx.sampleRate*.008));
+  for(let i=0;i<n;i++){
+   const edge=loop?1:Math.min(1,i/fade,(n-1-i)/fade);
+   channel[i]=generate(i/this.ctx.sampleRate,i,n)*edge;
+  }
   return buffer;
  }
  spatial(node,x,y,z){
@@ -464,9 +467,6 @@ class CosmoSound {
   if(phase!==this.phase){
    const previous=this.phase;
    this.phase=phase;
-   this.nextGrain=t+.65;
-   this.nextDetail=t+1.2;
-   this.detailStep=0;
    this.scoreIndex=-1;
    this.elapsedStart=t;
    const levels={silent:0,landing:.087,threshold:.105,menu:.075,encounter:.12,obsidian:.11,fungi:.148,portal:.024,end:.035};
@@ -519,18 +519,7 @@ class CosmoSound {
    }else if(phase==='landing'&&phrase>0)this.chord([-12,0,7],.063);
    else if(phase==='end'&&phrase>0)this.chord(phrase%2?[-12,-5,0]:[-12,0,7],.047);
   }
-  if(phase==='fungi'&&movement>15&&phrase%6!==4&&t>=this.nextDetail){
-   const pattern=[.52,.91,.36,1.23,.58,1.76];
-   const mineral=minerals[mineralIndex],step=this.detailStep++;
-   const index=(step+mineral.motif)%pattern.length;
-   this.play(this.detail,(.027+.034*activity)*(step%3===0?1:.65),.72+index*.093,1+((step*3)%7));
-   this.nextDetail=t+pattern[index]*mineral.cycle/14;
-  }
-  if(t<this.nextGrain||!['landing','encounter','fungi'].includes(phase)||(phase==='fungi'&&phrase%6===4))return;
-  const notes=[.75,1,1.125,1.25,1.5,1.6875,2];
-  const timbre=phase==='landing'?this.breath:phase==='encounter'?this.water:phrase%3===0?this.pluck:phrase%3===1?this.water:this.tone;
-  this.play(timbre,phase==='fungi'?.053+.051*activity:.045,notes[phrase%notes.length],1+((phrase+Math.floor(t))%7));
-  this.nextGrain=t+(phase==='fungi'?3.65-.72*activity:5.4);
+
  }
  stop(){
   this.phase='silent';
@@ -1574,7 +1563,7 @@ const mirrorFace=new THREE.Mesh(new THREE.CircleGeometry(1,96),new THREE.ShaderM
   silver+=.20*reflectedWindow*mullion;
   float nacre=.5+.5*sin(panel.y*8.+panel.x*4.+eye.x*5.+sin(panel.y*9.+time*.16)*.7);
   float filigree=pow(.5+.5*sin(panel.y*37.+sin(panel.x*12.)*1.2),10.)*.035;
-  vec3 base=mix(vec3(.037,.033,.085),tint,.18+.12*nacre);
+  vec3 base=mix(vec3(.037,.033,.085),tint,.25+.15*nacre);
   vec3 light=mix(vec3(.60,.82,.85),vec3(.93,.86,1.),nacre);
   gl_FragColor=vec4(base+light*(silver+edge*.20+filigree),.56+edge*.25+silver*.15);
   #include <colorspace_fragment>
@@ -1737,6 +1726,32 @@ const mirrorRibbons=new THREE.Mesh(figureRibbon,new THREE.ShaderMaterial({
 mirrorRibbons.frustumCulled=false;mirrorRibbons.renderOrder=4;
 mirrorRoot.add(mirrorRibbons);
 const mirrorHead=new THREE.Vector3(),mirrorHand=new THREE.Vector3();
+const roomTint=new THREE.Color(),mirrorAccent=new THREE.Color();
+let roomGlow=1.2;
+function updateMirrorLight(frame,dt){
+ const estimate=roomLightProbe&&frame?.getLightEstimate?.(roomLightProbe);
+ const primary=estimate?.primaryLightIntensity;
+ const ambient=estimate?.sphericalHarmonicsCoefficients;
+ let glow=1.2;
+ mirrorAccent.setHex(minerals[mineralIndex].light).multiplyScalar(1.27);
+ if(primary&&ambient){
+  roomTint.setRGB(
+   Math.max(0,ambient[0])+primary.x*.25,
+   Math.max(0,ambient[1])+primary.y*.25,
+   Math.max(0,ambient[2])+primary.z*.25
+  );
+  const peak=Math.max(roomTint.r,roomTint.g,roomTint.b);
+  glow=1.14+.28*THREE.MathUtils.smoothstep(peak,.15,1.6);
+  if(peak>.02)mirrorAccent.lerp(roomTint.multiplyScalar(1/peak),.14);
+ }
+ const blend=1-Math.exp(-3*dt);
+ mirrorUniforms.color.value.lerp(mirrorAccent,blend);
+ glassTint.value.copy(mirrorUniforms.color.value);
+ mirrorHalo.material.color.copy(mirrorUniforms.color.value);
+ mirrorRim.material.color.copy(mirrorUniforms.color.value);
+ roomGlow=THREE.MathUtils.lerp(roomGlow,glow,blend);
+ mirrorBezel.material.emissiveIntensity=.63*roomGlow;
+}
 function animateMirror(viewer,frame,reference,sources,time,dt){
  if(!mixedReality||!viewer){mirrorRoot.visible=false;mirrorPlaced=false;return;}
  const head=viewer.transform;
@@ -1749,8 +1764,8 @@ function animateMirror(viewer,frame,reference,sources,time,dt){
   mirrorRoot.position.copy(mirrorStartHead).addScaledVector(mirrorForward.normalize(),1.58);
   mirrorRoot.position.y-=.26;
   mirrorRoot.lookAt(mirrorHead.copy(mirrorStartHead).setY(mirrorRoot.position.y));
-  mirrorUniforms.color.value.setHex(minerals[mineralIndex].light);
-  glassTint.value.copy(mirrorUniforms.color.value);
+  mirrorUniforms.color.value.setHex(minerals[mineralIndex].light).multiplyScalar(1.27);
+  roomGlow=1.2;
   mirrorUniforms.wake.value=0;
   mirrorBirth=time;
   mirrorPlaced=true;
@@ -1763,7 +1778,9 @@ function animateMirror(viewer,frame,reference,sources,time,dt){
  mirrorUniforms.renew.value=THREE.MathUtils.smoothstep(cycle,1.8,4.15)*(1-THREE.MathUtils.smoothstep(cycle,4.45,7.35));
 
  glassClock.value=time;
- mirrorHalo.material.opacity=.42+.15*Math.sin(time*1.45);
+ updateMirrorLight(frame,dt);
+ mirrorHalo.material.opacity=(.42+.15*Math.sin(time*1.45))*roomGlow;
+ mrTarget.material.color.copy(mirrorUniforms.color.value);
  mirrorUniforms.wake.value=THREE.MathUtils.damp(mirrorUniforms.wake.value,1,4,dt);
  const p=viewer.transform.position;
  mirrorRoot.worldToLocal(mirrorHead.set(p.x,p.y,p.z));
@@ -2066,6 +2083,7 @@ function rebuildMenu(){
   else addButton('exit',p.exit,1.21,-.38,.51,.13);
   return;
  }
+ if(mode==='end'&&!closingMenuReady)return;
  if(mode==='menu'){
   addLine('Autopoesis',0,.36,1.58,.24,164,'#F0E0D2');
   addLine('COSMO FUNGI',0,.18,.68,.085,68,'#EBD1BF');
@@ -2082,8 +2100,8 @@ function rebuildMenu(){
   }
   if(mode==='fungi'&&portalOffered&&!hasReturned)addButton('openPortal',lang.value==='es'?'Abrir portal a tu espacio':'Open a portal to your room',.81,-.46,.67,.15);
   if(mode==='end'){
-   addButton('explore',lang.value==='es'?'Reiniciar':'Restart',-.31,-.59,.52,.15);
-   if(mrSupported)addButton('toMR',lang.value==='es'?'Ir a realidad mixta':'Go to mixed reality',.29,-.59,.63,.15);
+   addButton('explore',lang.value==='es'?'Reiniciar':'Restart',-.31,-.36,.52,.15);
+   if(mrSupported)addButton('toMR',lang.value==='es'?'Ir a realidad mixta':'Go to mixed reality',.29,-.36,.63,.15);
   }
   addButton('back',p.back,-.82,-.46,.45,.12);
   addButton('exit',p.exit,.94,-.20,.40,.12);
@@ -2142,6 +2160,7 @@ function selectAction(action,target){
   session?.end().catch(error=>{returningForMR=false;console.warn(error);});
  }
  if(action==='explore'){
+  closingMenuReady=false;
   hasReturned=false;portalOffered=false;guideMineralChosen=false;firstWeaveAt=null;mirrorPlaced=false;mirrorRoot.visible=false;mirrorUniforms.wake.value=0;
   chooseMineral(0);
   for(const node of interactionNodes)node.userData.woven=false;
@@ -2331,7 +2350,7 @@ function stageInstruction(now,storyTime){
   const age=storyTime-encounterDuration;
   return age<4?'lift':guideMineralChosen||age>=22?'enter':'choose';
  }
- if(mode==='end')return 'exit';
+ if(mode==='end')return '';
  if(mode!=='fungi')return '';
  const age=storyTime-fungiStart;
  if(firstWeaveAt===null&&age<34)return 'node';
@@ -2376,7 +2395,7 @@ function updateInstruction(viewer,now,storyTime){
  const age=(now-instructionStart)/1000;
  const pulse=1+.035*(1-THREE.MathUtils.smoothstep(age,0,1.45))*Math.sin(age*7)**2;
  if(mixedReality&&mirrorRoot.visible){
-  instructionOffset.set(1.15,.22,.025).applyQuaternion(mirrorRoot.quaternion);
+  instructionOffset.set(1.08,-.12,.045).applyQuaternion(mirrorRoot.quaternion);
   instructionPanel.position.copy(mirrorRoot.position).add(instructionOffset);
   instructionPanel.quaternion.copy(mirrorRoot.quaternion);
   instructionPanel.scale.setScalar(.70*pulse);
@@ -2384,13 +2403,13 @@ function updateInstruction(viewer,now,storyTime){
   const {position,orientation}=viewer.transform;
   instructionEye.set(position.x,position.y,position.z);
   instructionRotation.set(orientation.x,orientation.y,orientation.z,orientation.w);
-  instructionOffset.set(mode==='obsidian'?.52:-.45,.38,-1.58).applyQuaternion(instructionRotation);
+  instructionOffset.set(mode==='obsidian'?.44:0,-.18,-1.58).applyQuaternion(instructionRotation);
   instructionPanel.position.copy(instructionEye).add(instructionOffset);
   instructionPanel.quaternion.copy(instructionRotation);
   instructionPanel.scale.setScalar(pulse);
  }
 }
-function positionWorld(viewer){
+function positionMenuAnchor(viewer,height){
  const {position,orientation}=viewer.transform;
  pos.set(position.x,position.y,position.z);
  orient.set(orientation.x,orientation.y,orientation.z,orientation.w);
@@ -2398,23 +2417,31 @@ function positionWorld(viewer){
  if(horizontal.lengthSq()<.01)horizontal.set(0,0,-1);horizontal.normalize();
  const yaw=Math.atan2(-horizontal.x,-horizontal.z);
  menuRoot.position.copy(pos).addScaledVector(horizontal,1.65);
- menuRoot.position.y=pos.y+.31;
+ menuRoot.position.y=pos.y+height;
  menuRoot.rotation.set(0,yaw,0);
  anchoredMenuPosition.copy(menuRoot.position);
  anchoredMenuRotation.copy(menuRoot.quaternion);
+}
+function positionWorld(viewer){
+ positionMenuAnchor(viewer,.31);
  forest.position.copy(pos);
- forest.rotation.set(0,yaw,0);
+ forest.rotation.copy(menuRoot.rotation);
  forest.updateMatrixWorld(true);
  menuRoot.updateMatrixWorld(true);
 }
 renderer.xr.addEventListener('sessionstart',()=>{
  enteringVR=false;
 
- landing.hidden=true;document.body.classList.add('invr');
+ landing.hidden=true;
+ $('previewControls').hidden=true;
+ previewPhase='menu';
+ document.body.classList.add('invr');
+ closingMenuReady=false;
  mode='menu';menuReady=true;menuPlaced=false;pinchHeld=false;
 });
 renderer.xr.addEventListener('sessionend',()=>{
  enteringVR=false;
+ roomLightProbe=null;
  forest.position.set(0,0,0);forest.rotation.set(0,0,0);
  scene.background=originalBackground;forest.visible=true;mixedReality=false;mrTarget.visible=false;
  mirrorRoot.visible=false;mirrorPlaced=false;
@@ -2442,7 +2469,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.34', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.35', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -2450,7 +2477,7 @@ renderer.setAnimationLoop((now,frame)=>{
  }
  const isVR=renderer.xr.isPresenting;
  if(!isVR && previewPhase==='fungi')previewElapsed=Math.min(closingStart-.1,previewElapsed+dt);
- if(!isVR && previewPhase==='end')previewElapsed=Math.min(closingStart+8,previewElapsed+dt);
+ if(!isVR && previewPhase==='end')previewElapsed=Math.min(closingStart+closingDuration,previewElapsed+dt);
  if(isVR && !mixedReality && mode!=='menu'){
   const next=storyPhase(storyTime);
   if(next!==mode){mode=next;rebuildMenu();}
@@ -2483,6 +2510,11 @@ renderer.setAnimationLoop((now,frame)=>{
  if(isVR){
   const reference=renderer.xr.getReferenceSpace(),sources=Array.from(session?.inputSources||[]);
   const viewer=frame&&reference?frame.getViewerPose(reference):null;
+  if(viewer&&mode==='end'&&!closingMenuReady&&storyTime>=closingStart+closingDuration){
+   positionMenuAnchor(viewer,.12);
+   closingMenuReady=true;
+   rebuildMenu();
+  }
   if(!menuPlaced && viewer){
     positionWorld(viewer);
     menuPlaced=true;
@@ -2599,19 +2631,38 @@ async function enterImmersive(kind,standaloneMR=false){
  try{
   // The browser gesture must originate the session request; this is the exact
   // pattern already validated by the user's Quest 3 baseline.
-  const newSession=await navigator.xr.requestSession(kind,{optionalFeatures:['hand-tracking']});
+  const optionalFeatures=kind==='immersive-ar'?['hand-tracking','light-estimation']:['hand-tracking'];
+  const newSession=await navigator.xr.requestSession(kind,{optionalFeatures});
   session=newSession;
   newSession.addEventListener('selectstart',onXRSelect);
   newSession.addEventListener('end',()=>newSession.removeEventListener('selectstart',onXRSelect),{once:true});
   await renderer.xr.setSession(newSession);
+  if(kind==='immersive-ar'&&newSession.requestLightProbe){
+   newSession.requestLightProbe().then(probe=>{
+    if(session===newSession)roomLightProbe=probe;
+   }).catch(()=>{});
+  }
  }catch(error){
   if(session){try{await session.end()}catch{}}session=null;enter.disabled=false;
   enteringVR=false;mixedReality=false;portalCapable=false;scene.background=originalBackground;
   enterMR.disabled=!mrSupported;
-  setStatus('WebXR: '+error.name+' — '+error.message);
+  const message='WebXR: '+error.name+' — '+error.message;
+  setStatus(message);
+  $('previewVRStatus').textContent=message;
+  $('previewVRStatus').hidden=false;
  }
 }
 enter.addEventListener('click',()=>enterImmersive(mrSupported?'immersive-ar':'immersive-vr'));
+$('previewVR').addEventListener('click',()=>{
+ const feedback=$('previewVRStatus');
+ feedback.hidden=true;
+ if(!navigator.xr?.requestSession){
+  feedback.textContent=t().unsupported;
+  feedback.hidden=false;
+  return;
+ }
+ enterImmersive('immersive-vr');
+});
 enterMR.addEventListener('click',()=>enterImmersive('immersive-ar',true));
 if(navigator.xr?.isSessionSupported){
  navigator.xr.isSessionSupported('immersive-ar').then(supported=>{mrSupported=supported;enterMR.disabled=!supported;}).catch(()=>{});
