@@ -151,7 +151,7 @@ canvas.webgl{touch-action:none}
   </div>
   <p id="status" role="status">Cargando la escena y el acceso a VR…</p>
   <div id="about" hidden>Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La autopoiesis describe cómo un sistema vivo produce y renueva los componentes que sostienen su propia organización. Aquí la red es una metáfora de esa capacidad. Tu gesto puede adelantar un pulso; la red sigue su propio ritmo.</div>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.45</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.46</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -1762,6 +1762,7 @@ function animateMirror(viewer,frame,reference,sources,time,dt){
   roomGlow=1.2;
   mirrorUniforms.wake.value=0;
   mirrorBirth=time;
+  portalVoiceStart=null;
   mirrorPlaced=true;
   if(soundtrack.enabled&&soundtrack.ctx?.state==='running')soundtrack.chord([0,7,14,19],.076);
  }
@@ -1928,7 +1929,7 @@ function addLine(label,x,y,width,height,size,color='#D8D5CF'){
 }
 function addButton(action,label,x,y,width,height){
  const mesh = textPanel(label,width,height,action==='explore'?82:74,
-  '#F0E9DD',(['explore','advance','mirror','openPortal','exitPortal','previousMineral','nextMineral'].includes(action))?'#272F2D':null);
+  '#F0E9DD',(['explore','advance','mirror','openPortal','replayPortalVoice','exitPortal','previousMineral','nextMineral'].includes(action))?'#272F2D':null);
  mesh.position.set(x,y,.012);
  mesh.userData.action=action;
  mesh.renderOrder=8;
@@ -2091,7 +2092,8 @@ function rebuildMenu(){
  const p=t();
  if(mixedReality){
   const es=lang.value==='es';
-  addButton('exitPortal',es?'Salir del portal':'Exit the portal',0,-.92,.62,.14);
+  addButton('replayPortalVoice',es?'Escuchar narración':'Play narration',-.33,-.92,.62,.14);
+  addButton('exitPortal',es?'Salir del portal':'Exit the portal',.33,-.92,.57,.14);
   return;
  }
  if(mode==='end'&&!closingMenuReady)return;
@@ -2134,6 +2136,9 @@ function closePortal(now){
  portalOpenedAt=null;
  mixedReality=false;
  mirrorRoot.visible=false;mirrorPlaced=false;
+ portalVoiceRequested=false;
+ portalVoiceStart=null;
+ portalVoiceWaitSince=null;
  scene.background=portalCapable?null:originalBackground;
  forest.visible=true;
  mrTarget.visible=false;
@@ -2151,6 +2156,15 @@ function selectAction(action,target){
  }
 
  if(action==='openPortal')openPortal(now);
+ if(action==='replayPortalVoice'&&mixedReality){
+  portalVoiceRequested=true;
+  portalVoiceStart=null;
+  portalVoiceWaitSince=null;
+  stopPortalVoice();
+  unlockPortalVoice();
+  preloadPortalVoice(portalLanguage(),true);
+  return;
+ }
  if(action==='exitPortal'&&mixedReality){
   if(portalOpenedAt!==null)closePortal(now);
   else session?.end().catch(console.warn);
@@ -2301,20 +2315,37 @@ const portalScript=[
  [18,26,'Mueves la mano y la luz cambia de rumbo. Cuando te quedas quieto, los hilos siguen tejiéndose.','You move your hand and the light shifts. When you grow still, the threads keep weaving.']
 ];
 const portalVoiceTracks=new Map();
-let portalVoiceSource=null,portalVoiceCue=-1,portalVoiceLanguage='';
-function preloadPortalVoice(language){
- const context=soundtrack.ctx;
- if(!context||portalVoiceTracks.has(language))return;
- const clips=portalScript.map(()=>null);
+let portalVoiceContext=null,portalVoiceSource=null,portalVoiceCue=-1,portalVoiceLanguage='';
+let portalVoiceStart=null,portalVoiceWaitSince=null,portalVoiceRequested=false;
+const portalLanguage=()=>lang.value==='en'?'en':'es';
+function unlockPortalVoice(){
+ if(!soundtrack.enabled&&!portalVoiceRequested)return;
+ try{
+  const Context=window.AudioContext||window.webkitAudioContext;
+  portalVoiceContext??=soundtrack.ctx||(Context?new Context():null);
+  if(portalVoiceContext&&portalVoiceContext.state!=='running')
+   portalVoiceContext.resume().catch(error=>console.warn('[Cosmo Fungi] Narración:',error));
+ }catch(error){console.warn('[Cosmo Fungi] Narración:',error);}
+}
+function preloadPortalVoice(language,retry=false){
+ const context=portalVoiceContext;
+ if(!context)return;
+ const clips=portalVoiceTracks.get(language)||portalScript.map(()=>({buffer:null,state:'idle'}));
  portalVoiceTracks.set(language,clips);
- portalScript.forEach((_,index)=>{
-  const url='./audio/portal-'+language+'-0'+(index+1)+'.mp3';
+ clips.forEach((clip,index)=>{
+  if(clip.state!=='idle'&&!(retry&&clip.state==='failed'))return;
+  clip.state='loading';
+  const url=new URL(`audio/portal-${language}-0${index+1}.mp3?v=r18.46`,document.baseURI);
   fetch(url).then(response=>{
    if(!response.ok)throw Error('Audio '+response.status);
    return response.arrayBuffer();
   }).then(data=>context.decodeAudioData(data)).then(buffer=>{
-   clips[index]=buffer;
-  }).catch(error=>console.warn('[Cosmo Fungi] '+url,error));
+   clip.buffer=buffer;
+   clip.state='ready';
+  }).catch(error=>{
+   clip.state='failed';
+   console.warn('[Cosmo Fungi] '+url,error);
+  });
  });
 }
 function stopPortalVoice(){
@@ -2326,29 +2357,43 @@ function stopPortalVoice(){
  portalVoiceCue=-1;
  portalVoiceLanguage='';
 }
-function updatePortalVoice(elapsed){
- const context=soundtrack.ctx;
- const language=lang.value==='en'?'en':'es';
- const index=portalScript.findIndex(([start,end])=>elapsed>=start&&elapsed<end);
- if(!soundtrack.enabled||context?.state!=='running'||index<0){
-  stopPortalVoice();
-  return;
+function updatePortalVoice(time){
+ const context=portalVoiceContext,language=portalLanguage();
+ const enabled=soundtrack.enabled||portalVoiceRequested;
+ if(portalVoiceStart===null){
+  portalVoiceWaitSince??=time;
+  if(enabled&&(context?.state!=='running'||!portalVoiceTracks.get(language)?.[0]?.buffer)
+   &&time-portalVoiceWaitSince<4)return 0;
+  portalVoiceStart=time;
+  portalVoiceWaitSince=null;
  }
- if(index===portalVoiceCue&&language===portalVoiceLanguage)return;
+ const elapsed=Math.max(0,time-portalVoiceStart);
+ const index=portalScript.findIndex(([start,end])=>elapsed>=start&&elapsed<end);
+ if(!enabled||context?.state!=='running'||index<0){
+  stopPortalVoice();
+  return elapsed;
+ }
+ if(index===portalVoiceCue&&language===portalVoiceLanguage)return elapsed;
  stopPortalVoice();
  preloadPortalVoice(language);
- const buffer=portalVoiceTracks.get(language)?.[index];
- if(!buffer)return;
+ const buffer=portalVoiceTracks.get(language)?.[index]?.buffer;
+ if(!buffer)return elapsed;
  const [start,end]=portalScript[index];
  const offset=elapsed-start;
  portalVoiceCue=index;
  portalVoiceLanguage=language;
- if(offset>=buffer.duration)return;
+ if(offset>=buffer.duration)return elapsed;
  const source=context.createBufferSource();
  source.buffer=buffer;
- source.connect(soundtrack.master);
- source.start(0,offset,Math.min(buffer.duration-offset,end-elapsed));
+ source.connect(context.destination);
+ source.start(context.currentTime+.012,offset,Math.min(buffer.duration-offset,end-elapsed));
  portalVoiceSource=source;
+ return elapsed;
+}
+function onXRVoiceActivation(){
+ if(!mixedReality)return;
+ unlockPortalVoice();
+ preloadPortalVoice(portalLanguage());
 }
 function updateSubtitles(viewer,elapsed){
  const es=lang.value==='es';
@@ -2589,7 +2634,9 @@ let previous=performance.now();
 renderer.setAnimationLoop((now,frame)=>{
  const frameInterval=now-previous;
  const dt=Math.max(0,Math.min(frameInterval/1000,.05));previous=now;const time=now*.001;
- if(portalOpenedAt!==null&&now-portalOpenedAt>=portalDuration)closePortal(now);
+ if(portalOpenedAt!==null&&(portalVoiceStart!==null
+  ?now-portalVoiceStart*1000>=portalDuration
+  :!mirrorPlaced&&now-portalOpenedAt>=portalDuration+4000))closePortal(now);
  const storyTime=mode==='menu'?0:Math.max(0,((portalOpenedAt??now)-encounterStart)/1000);
  const encounterTime=Math.min(encounterDuration,storyTime);
  if(mode==='encounter' && !encounterMeasured && frameInterval>0){
@@ -2599,7 +2646,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.45', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.46', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -2744,9 +2791,8 @@ renderer.setAnimationLoop((now,frame)=>{
   }
   pinchHeld=anyPinching;
   if(mixedReality){
-   const portalElapsed=Math.max(0,time-mirrorBirth);
+   const portalElapsed=mirrorPlaced?updatePortalVoice(time):0;
    updateSubtitles(viewer,portalElapsed);
-   if(mirrorPlaced)updatePortalVoice(portalElapsed);
    mrTarget.visible=menuPlaced&&!mrSeeded;
    mrTarget.scale.setScalar(1+.12*Math.sin(time*4));
   }else updateSubtitles(viewer,Math.max(0,(now-encounterStart)/1000));
@@ -2765,7 +2811,13 @@ addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updat
 async function enterImmersive(kind,standaloneMR=false){
  if(!navigator.xr||enteringVR||session)return;
  soundtrack.wake();
- if(kind==='immersive-ar'&&soundtrack.enabled)preloadPortalVoice(lang.value==='en'?'en':'es');
+ portalVoiceRequested=false;
+ portalVoiceStart=null;
+ portalVoiceWaitSince=null;
+ if(kind==='immersive-ar'&&soundtrack.enabled){
+  unlockPortalVoice();
+  preloadPortalVoice(portalLanguage(),true);
+ }
  portalCapable=kind==='immersive-ar'&&!standaloneMR;
  mixedReality=standaloneMR;
  mrSeeded=false;
@@ -2779,7 +2831,11 @@ async function enterImmersive(kind,standaloneMR=false){
   const newSession=await navigator.xr.requestSession(kind,{optionalFeatures});
   session=newSession;
   newSession.addEventListener('selectstart',onXRSelect);
-  newSession.addEventListener('end',()=>newSession.removeEventListener('selectstart',onXRSelect),{once:true});
+  newSession.addEventListener('select',onXRVoiceActivation);
+  newSession.addEventListener('end',()=>{
+   newSession.removeEventListener('selectstart',onXRSelect);
+   newSession.removeEventListener('select',onXRVoiceActivation);
+  },{once:true});
   await renderer.xr.setSession(newSession);
   if(kind==='immersive-ar'&&newSession.requestLightProbe){
    newSession.requestLightProbe().then(probe=>{
