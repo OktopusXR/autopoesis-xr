@@ -151,7 +151,7 @@ canvas.webgl{touch-action:none}
   </div>
   <p id="status" role="status">Cargando la escena y el acceso a VR…</p>
   <div id="about" hidden>Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La autopoiesis describe cómo un sistema vivo produce y renueva los componentes que sostienen su propia organización. Aquí la red es una metáfora de esa capacidad. Tu gesto puede adelantar un pulso; la red sigue su propio ritmo.</div>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.41</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.42</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -1912,7 +1912,7 @@ function addLine(label,x,y,width,height,size,color='#D8D5CF'){
 }
 function addButton(action,label,x,y,width,height){
  const mesh = textPanel(label,width,height,action==='explore'?82:74,
-  '#F0E9DD',(['explore','advance','mirror','openPortal','returnPortal','previousMineral','nextMineral'].includes(action))?'#272F2D':null);
+  '#F0E9DD',(['explore','advance','mirror','openPortal','exitPortal','previousMineral','nextMineral'].includes(action))?'#272F2D':null);
  mesh.position.set(x,y,.012);
  mesh.userData.action=action;
  mesh.renderOrder=8;
@@ -2073,7 +2073,7 @@ function rebuildMenu(){
  const p=t();
  if(mixedReality){
   const es=lang.value==='es';
-  if(portalOpenedAt!==null)addButton('returnPortal',es?'Volver a la red':'Return to the network',0,-.94,.60,.13);
+  addButton('exitPortal',es?'Salir del portal':'Exit the portal',0,-.92,.62,.14);
   return;
  }
  if(mode==='end'&&!closingMenuReady)return;
@@ -2132,7 +2132,11 @@ function selectAction(action,target){
  }
 
  if(action==='openPortal')openPortal(now);
- if(action==='returnPortal')closePortal(now);
+ if(action==='exitPortal'&&mixedReality){
+  if(portalOpenedAt!==null)closePortal(now);
+  else session?.end().catch(console.warn);
+  return;
+ }
  if(action==='weave'&&mode==='fungi'&&target){
   const node=target.userData.node||target;
   node.userData.woven=true;
@@ -2461,7 +2465,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.41', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.42', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
