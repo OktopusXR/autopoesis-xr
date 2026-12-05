@@ -2128,6 +2128,7 @@ function openPortal(now){
 }
 function closePortal(now){
  if(portalOpenedAt===null)return;
+ stopPortalVoice();
  encounterStart+=now-portalOpenedAt;
  hasReturned=true;
  portalOpenedAt=null;
@@ -2299,6 +2300,56 @@ const portalScript=[
  [9,18,'Los hilos se encuentran otra vez. Con lo que se desprende, la figura vuelve a tejerse.','The threads find one another again. From what falls away, the figure weaves itself anew.'],
  [18,26,'Mueves la mano y la luz cambia de rumbo. Cuando te quedas quieto, los hilos siguen tejiéndose.','You move your hand and the light shifts. When you grow still, the threads keep weaving.']
 ];
+const portalVoiceTracks=new Map();
+let portalVoiceSource=null,portalVoiceCue=-1,portalVoiceLanguage='';
+function preloadPortalVoice(language){
+ const context=soundtrack.ctx;
+ if(!context||portalVoiceTracks.has(language))return;
+ const clips=portalScript.map(()=>null);
+ portalVoiceTracks.set(language,clips);
+ portalScript.forEach((_,index)=>{
+  const url='./audio/portal-'+language+'-0'+(index+1)+'.mp3';
+  fetch(url).then(response=>{
+   if(!response.ok)throw Error('Audio '+response.status);
+   return response.arrayBuffer();
+  }).then(data=>context.decodeAudioData(data)).then(buffer=>{
+   clips[index]=buffer;
+  }).catch(error=>console.warn('[Cosmo Fungi] '+url,error));
+ });
+}
+function stopPortalVoice(){
+ if(portalVoiceSource){
+  portalVoiceSource.stop();
+  portalVoiceSource.disconnect();
+  portalVoiceSource=null;
+ }
+ portalVoiceCue=-1;
+ portalVoiceLanguage='';
+}
+function updatePortalVoice(elapsed){
+ const context=soundtrack.ctx;
+ const language=lang.value==='en'?'en':'es';
+ const index=portalScript.findIndex(([start,end])=>elapsed>=start&&elapsed<end);
+ if(!soundtrack.enabled||context?.state!=='running'||index<0){
+  stopPortalVoice();
+  return;
+ }
+ if(index===portalVoiceCue&&language===portalVoiceLanguage)return;
+ stopPortalVoice();
+ preloadPortalVoice(language);
+ const buffer=portalVoiceTracks.get(language)?.[index];
+ if(!buffer)return;
+ const [start,end]=portalScript[index];
+ const offset=elapsed-start;
+ portalVoiceCue=index;
+ portalVoiceLanguage=language;
+ if(offset>=buffer.duration)return;
+ const source=context.createBufferSource();
+ source.buffer=buffer;
+ source.connect(soundtrack.master);
+ source.start(0,offset,Math.min(buffer.duration-offset,end-elapsed));
+ portalVoiceSource=source;
+}
 function updateSubtitles(viewer,elapsed){
  const es=lang.value==='es';
  const age=mixedReality?elapsed:mode==='obsidian'?elapsed-encounterDuration:mode==='fungi'?elapsed-fungiStart:mode==='end'?elapsed-closingStart:elapsed;
@@ -2518,6 +2569,7 @@ renderer.xr.addEventListener('sessionstart',()=>{
  mode='menu';menuReady=true;menuPlaced=false;pinchHeld=false;
 });
 renderer.xr.addEventListener('sessionend',()=>{
+ stopPortalVoice();
  enteringVR=false;
  roomLightProbe=null;
  roomLightEstimate=null;
@@ -2692,7 +2744,9 @@ renderer.setAnimationLoop((now,frame)=>{
   }
   pinchHeld=anyPinching;
   if(mixedReality){
-   updateSubtitles(viewer,Math.max(0,time-mirrorBirth));
+   const portalElapsed=Math.max(0,time-mirrorBirth);
+   updateSubtitles(viewer,portalElapsed);
+   if(mirrorPlaced)updatePortalVoice(portalElapsed);
    mrTarget.visible=menuPlaced&&!mrSeeded;
    mrTarget.scale.setScalar(1+.12*Math.sin(time*4));
   }else updateSubtitles(viewer,Math.max(0,(now-encounterStart)/1000));
@@ -2711,6 +2765,7 @@ addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updat
 async function enterImmersive(kind,standaloneMR=false){
  if(!navigator.xr||enteringVR||session)return;
  soundtrack.wake();
+ if(kind==='immersive-ar'&&soundtrack.enabled)preloadPortalVoice(lang.value==='en'?'en':'es');
  portalCapable=kind==='immersive-ar'&&!standaloneMR;
  mixedReality=standaloneMR;
  mrSeeded=false;
