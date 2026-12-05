@@ -151,7 +151,7 @@ canvas.webgl{touch-action:none}
   </div>
   <p id="status" role="status">Cargando la escena y el acceso a VR…</p>
   <div id="about" hidden>Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La autopoiesis describe cómo un sistema vivo produce y renueva los componentes que sostienen su propia organización. Aquí la red es una metáfora de esa capacidad. Tu gesto puede adelantar un pulso; la red sigue su propio ritmo.</div>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.48</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.49</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -2341,7 +2341,7 @@ function preloadPortalVoice(language,retry=false){
  portalVoiceTracks.set(language,track);
  if(track.state!=='idle'&&!(retry&&track.state==='failed'))return;
  track.state='loading';
- const url=new URL(`audio/story-${language}.mp3?v=r18.48`,document.baseURI);
+ const url=new URL(`audio/story-${language}.mp3?v=r18.49`,document.baseURI);
  fetch(url).then(response=>{
   if(!response.ok)throw Error('Audio '+response.status);
   return response.arrayBuffer();
@@ -2435,16 +2435,10 @@ function updateSubtitles(viewer,elapsed){
 // Guidance has its own sign, spatial lane and cue sound. The authored caption
 // timeline and the subtitle toggle affect narration independently.
 const guideInstructions={
- look:['Mira a tu alrededor','Look around','○'],
- basics:['Así puedes elegir','How to select','◇'],
- lift:['Mira tu lado izquierdo','Look to your left','↑'],
  choose:['Elige un cristal','Choose a crystal','◇'],
  enter:['Entra a la red','Enter the network','→'],
  node:['Enciende el nodo con el aro','Light up the ringed node','◎'],
- follow:['Sigue el humo con la mirada','Follow the smoke','↗'],
  portal:['Abre el portal si quieres','Open the portal if you like','→'],
- still:['Mira el espejo','Look at the mirror','○'],
- move:['Mueve una mano','Move one hand','≈'],
  exitPortal:['Para salir del portal','To leave the portal','→'],
  restart:['Empieza de nuevo si quieres','Start again if you like','→']
 };
@@ -2466,10 +2460,6 @@ function guideSteps(key,input,language){
  const es=language==='es',i=es?0:1;
  const select=selectionSteps[input][i];
  switch(key){
-  case 'look':return [es?'Puedes quedarte donde estás. Gira la cabeza despacio.':'Stay where you are. Turn your head slowly.'];
-  case 'lift':return [input==='controller'
-   ?(es?'Levanta el mando izquierdo para ver el reloj.':'Raise the left controller to see the watch.')
-   :(es?'Levanta la muñeca izquierda para ver el reloj.':'Raise your left wrist to see the watch.')];
   case 'choose':
    if(input==='controller')return es?['1. Mira el reloj del mando izquierdo.','2. Mueve su palanca a un lado para cambiar de cristal.']:['1. Look at the watch on your left controller.','2. Move its thumbstick sideways to change crystal.'];
    if(input==='hands')return es?['1. Mantén la muñeca izquierda levantada.','2. Apunta a un cristal con la derecha.','3. Junta y separa el pulgar y el índice derechos.']:['1. Keep your left wrist raised.','2. Point at a crystal with your right hand.','3. Pinch and release your right thumb and index finger.'];
@@ -2482,9 +2472,6 @@ function guideSteps(key,input,language){
    return es
     ?['1. Busca «Entrar a la red» en el reloj.','2. Apunta con el mando derecho.','3. Aprieta su gatillo delantero con el índice.']
     :['1. Find “Enter the network” on the watch.','2. Point with your right controller.','3. Squeeze its front trigger with your index finger.'];
-  case 'follow':return [es?'Una figura sube y la otra baja.':'One figure rises and the other falls.'];
-  case 'still':return [es?'Quédate quieto y observa cómo se forma la figura.':'Stay still and watch the figure form.'];
-  case 'move':return [input==='controller'?(es?'Mueve despacio la mano que sostiene el mando.':'Slowly move the hand holding the controller.'):(es?'Levanta una mano y muévela despacio.':'Raise one hand and move it slowly.')];
   case 'exitPortal':return [es?'Busca «Salir del portal» debajo del espejo.':'Find “Exit the portal” below the mirror.',...select];
   default:return select;
  }
@@ -2508,23 +2495,21 @@ instructionOutline.renderOrder=12;
 instructionPanel.add(instructionOutline);
 const instructionEye=new THREE.Vector3(),instructionOffset=new THREE.Vector3(),instructionRotation=new THREE.Quaternion();
 let instructionKey='',instructionLanguage='',instructionInput='',instructionStart=0;
-function stageInstruction(now,storyTime){
+function stageInstruction(storyTime,portalElapsed){
+ const hasAction=action=>menuButtons.some(button=>button.userData.action===action);
+ const narratedCue=narrationCue(mixedReality,mode,mixedReality?portalElapsed:storyTime,hasReturned);
+ if(narratedCue)return '';
  if(mixedReality){
-  const age=now*.001-mirrorBirth;
-  return age<6?'still':age<15?'move':'exitPortal';
+  return mirrorPlaced&&portalElapsed>=portalScript.at(-1)[1]&&hasAction('exitPortal')?'exitPortal':'';
  }
- if(mode==='encounter')return storyTime<5?'look':storyTime<15?'basics':'';
  if(mode==='obsidian'){
-  const age=storyTime-encounterDuration;
-  return age<6?'lift':guideMineralChosen||age>=22?'enter':'choose';
+  if(guideMineralChosen&&hasAction('advance'))return 'enter';
+  return hasAction('chooseMineral')?'choose':'';
  }
- if(mode==='end')return closingMenuReady?'restart':'';
+ if(mode==='end')return closingMenuReady&&hasAction('explore')?'restart':'';
  if(mode!=='fungi')return '';
- const age=storyTime-fungiStart;
- if(firstWeaveAt===null&&age<34)return 'node';
- if(age>=34&&age<41)return 'follow';
- if(portalOffered&&!hasReturned&&age>=67)return 'portal';
- return '';
+ if(firstWeaveLabel.visible)return 'node';
+ return hasAction('openPortal')?'portal':'';
 }
 function drawInstruction(key,language,input){
  const ctx=instructionContext;
@@ -2546,8 +2531,8 @@ function drawInstruction(key,language,input){
  steps.forEach((step,index)=>ctx.fillText(step,151,177+55*index,823));
  instructionMap.needsUpdate=true;
 }
-function updateInstruction(viewer,now,storyTime,sources){
- const key=viewer&&stageInstruction(now,storyTime);
+function updateInstruction(viewer,now,storyTime,portalElapsed,sources){
+ const key=viewer&&stageInstruction(storyTime,portalElapsed);
  instructionPanel.visible=Boolean(key);
  if(!key){instructionKey='';return;}
  const language=lang.value;
@@ -2655,7 +2640,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.48', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.49', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -2800,13 +2785,13 @@ renderer.setAnimationLoop((now,frame)=>{
    button.material.color.setScalar(THREE.MathUtils.damp(button.material.color.r,lighting,14,dt));
   }
   pinchHeld=anyPinching;
+  const portalElapsed=mixedReality&&mirrorPlaced?updatePortalVoice(time):0;
   if(mixedReality){
-   const portalElapsed=mirrorPlaced?updatePortalVoice(time):0;
    updateSubtitles(viewer,portalElapsed);
    mrTarget.visible=menuPlaced&&!mrSeeded;
    mrTarget.scale.setScalar(1+.12*Math.sin(time*4));
   }else updateSubtitles(viewer,storyTime);
-  updateInstruction(viewer,now,(now-encounterStart)/1000,sources);
+  updateInstruction(viewer,now,storyTime,portalElapsed,sources);
   if(viewer&&now-lastAudioPose>45){soundtrack.hear(viewer,camera);lastAudioPose=now;}
  }
  if(!isVR){
