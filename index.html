@@ -80,9 +80,15 @@ h1{font-family:"Instrument Serif",Georgia,serif;font-weight:400;font-size:clamp(
  }
 }
 
-#previewControls{position:fixed;z-index:12;left:12px;bottom:12px;display:flex;max-width:calc(100% - 24px);flex-wrap:wrap;gap:6px}
+#previewControls{position:fixed;z-index:12;inset:auto 12px max(12px,env(safe-area-inset-bottom));width:min(100% - 24px,620px);margin:auto;padding:12px;border:1px solid #7e9a7a88;border-radius:16px;background:#101b1af5;color:#f6efe7}
 #previewControls[hidden]{display:none}
-#previewControls button{padding:6px 10px;background:#182720e8;font-size:13px}
+.previewToolbar,.previewScenes{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.previewToolbar{justify-content:space-between;margin-bottom:8px}
+.previewToolbar div{display:flex;gap:6px;flex-wrap:wrap}
+#previewControls button{min-height:44px;padding:6px 10px;background:#182720;font-size:13px}
+#previewControls button[aria-pressed="true"][data-phase]{background:#c7dfbb;color:#142116;border-color:#c7dfbb}
+#previewControls button:focus-visible{outline:2px solid #ecbd89;outline-offset:2px}
+#previewHint{margin:8px 0 0;font-size:13px;color:#e1e4d8}
 canvas.webgl{touch-action:none}
 #questGuide{margin:1rem 0;border:1px solid #77aaae66;border-radius:16px;background:#14212de8;padding:0 1rem;color:#f5f4ed}
 #questGuide summary{min-height:48px;padding:.62rem 0;cursor:pointer;font-weight:700;display:list-item}
@@ -139,19 +145,31 @@ canvas.webgl{touch-action:none}
   </div>
   <div class="actions">
    <button id="enter" class="primary" disabled>ENTRAR A LA EXPERIENCIA</button>
-   <button id="previewBtn" type="button" disabled>VISTA 360°</button>
+   <button id="previewBtn" type="button" disabled>EXPERIENCIA 360°</button>
    <button id="enterMR" type="button" disabled>REALIDAD MIXTA</button>
    <button id="aboutBtn">SOBRE LA OBRA</button>
    <a id="lab" href="../autopoiesis-menu/">LABORATORIO VR</a>
   </div>
   <p id="status" role="status">Cargando la escena y el acceso a VR…</p>
   <div id="about" hidden>Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La autopoiesis describe cómo un sistema vivo produce y renueva los componentes que sostienen su propia organización. Aquí la red es una metáfora de esa capacidad. Tu gesto puede adelantar un pulso; la red sigue su propio ritmo.</div>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.33</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.34</span></p>
  </div>
 </main>
-<nav id="previewControls" aria-label="Vista 360°" hidden>
- <button data-phase="encounter">Encuentro</button><button data-phase="obsidian">OBSIDIAN</button>
- <button data-phase="fungi">Cosmo Fungi</button><button data-phase="end">Cierre</button><button id="previewSound" type="button" aria-pressed="true">Sonido</button><button id="closePreview">Volver</button>
+<nav id="previewControls" aria-labelledby="previewTitle" hidden>
+ <div class="previewToolbar">
+  <strong id="previewTitle">Experiencia 360°</strong>
+  <div>
+   <button id="previewSound" type="button" aria-pressed="true">Sonido</button>
+   <button id="closePreview" type="button">Volver al inicio</button>
+  </div>
+ </div>
+ <div class="previewScenes">
+  <button id="previewEncounter" type="button" data-phase="encounter" aria-pressed="true">Encuentro</button>
+  <button type="button" data-phase="obsidian" aria-pressed="false">Obsidian</button>
+  <button type="button" data-phase="fungi" aria-pressed="false">Cosmo Fungi</button>
+  <button id="previewClosing" type="button" data-phase="end" aria-pressed="false">Cierre</button>
+ </div>
+ <p id="previewHint">Arrastra para mirar alrededor. Elige una escena para explorar.</p>
 </nav>
 <button id="exitVR">SALIR DE VR</button>
 <script>
@@ -224,6 +242,13 @@ function refreshDOM(){
  $('tagline').textContent=t().tagline;enter.textContent=t().enter;$('aboutBtn').textContent=t().about;
  $('lab').textContent=t().lab;$('langLabel').textContent=t().language;$('subsLabel').textContent=t().subtitles;
  $('about').textContent=t().aboutText;exitVR.textContent=t().exit;
+ const spanish=lang.value==='es';
+ $('previewBtn').textContent=spanish?'EXPERIENCIA 360°':'360° EXPERIENCE';
+ $('previewTitle').textContent=spanish?'Experiencia 360°':'360° Experience';
+ $('previewEncounter').textContent=spanish?'Encuentro':'Encounter';
+ $('previewClosing').textContent=spanish?'Cierre':'Closing';
+ $('closePreview').textContent=spanish?'Volver al inicio':'Back to start';
+ $('previewHint').textContent=spanish?'Arrastra para mirar alrededor. Elige una escena para explorar.':'Drag to look around. Choose a scene to explore.';
  $('soundLabel').textContent=$('previewSound').textContent=lang.value==='es'?'Sonido':'Sound';
  savePrefs();if(menuReady)rebuildMenu();
 }
@@ -1218,19 +1243,36 @@ function updateForest(time,phase,elapsed,release){
 menuRoot=new THREE.Group();scene.add(menuRoot);
 let previewPhase='menu',previewElapsed=0,previewYaw=0,previewPitch=-.14;
 const previewControls=$('previewControls');
+const previewSceneButtons=previewControls.querySelectorAll('[data-phase]');
+function selectPreviewPhase(phase){
+ previewPhase=phase;
+ previewElapsed={encounter:5,obsidian:encounterDuration+3,fungi:fungiStart+3,end:closingStart}[phase];
+ previewSceneButtons.forEach(button=>{
+  button.setAttribute('aria-pressed',String(button.dataset.phase===phase));
+ });
+}
 $('previewBtn').disabled=false;
 $('previewBtn').addEventListener('click',()=>{
  soundtrack.wake();
- previewPhase='encounter';previewElapsed=5;landing.hidden=true;previewControls.hidden=false;
+ selectPreviewPhase('encounter');
+ previewYaw=0;
+ previewPitch=-.14;
+ landing.hidden=true;
+ previewControls.hidden=false;
+ $('previewEncounter').focus();
 });
 $('closePreview').addEventListener('click',()=>{
- previewPhase='menu';previewElapsed=0;landing.hidden=false;previewControls.hidden=true;
+ previewPhase='menu';
+ previewElapsed=0;
+ landing.hidden=false;
+ previewControls.hidden=true;
+ $('previewBtn').focus();
 });
-previewControls.addEventListener('click',event=>{
- const phase=event.target.dataset.phase;
- if(!phase)return;
- previewPhase=phase;
- previewElapsed={encounter:5,obsidian:encounterDuration+3,fungi:fungiStart+3,end:closingStart}[phase];
+previewSceneButtons.forEach(button=>{
+ button.addEventListener('click',()=>selectPreviewPhase(button.dataset.phase));
+});
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&!previewControls.hidden)$('closePreview').click();
 });
 const canvas=renderer.domElement;
 canvas.addEventListener('pointerdown',event=>canvas.setPointerCapture(event.pointerId));
@@ -2400,7 +2442,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.33', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.34', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
