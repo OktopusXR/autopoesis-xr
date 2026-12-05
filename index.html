@@ -2178,23 +2178,29 @@ let subtitlePhrase='';
 function paintSubtitle(phrase){
  const ctx=subtitleContext;
  ctx.clearRect(0,0,1024,190);
- ctx.font='600 57px system-ui, sans-serif';
- const lines=[''];
- for(const word of phrase.split(' ')){
-  const last=lines.length-1;
-  const candidate=lines[last]?lines[last]+' '+word:word;
-  if(lines[last]&&ctx.measureText(candidate).width>886)lines.push(word);
-  else lines[last]=candidate;
- }
+ let lines,fontSize=57;
+ do{
+  ctx.font='600 '+fontSize+'px system-ui, sans-serif';
+  lines=[''];
+  for(const word of phrase.split(' ')){
+   const last=lines.length-1;
+   const candidate=lines[last]?lines[last]+' '+word:word;
+   if(lines[last]&&ctx.measureText(candidate).width>886)lines.push(word);
+   else lines[last]=candidate;
+  }
+  if(lines.length<=2||fontSize<=39)break;
+  fontSize-=3;
+ }while(true);
+ const lineHeight=Math.min(fontSize+9,146/lines.length);
  const w=Math.ceil(Math.max(...lines.map(line=>ctx.measureText(line).width)))+86;
- const h=lines.length===1?96:158;
+ const h=Math.max(96,lines.length*lineHeight+27);
  ctx.fillStyle='rgba(16, 12, 28, 0.92)';
  ctx.beginPath();
  if(typeof ctx.roundRect==='function')ctx.roundRect((1024-w)/2,(190-h)/2,w,h,23);
  else ctx.rect((1024-w)/2,(190-h)/2,w,h);
  ctx.fill();
  ctx.fillStyle='#fffaf4';ctx.textAlign='center';ctx.textBaseline='middle';
- lines.forEach((line,index)=>ctx.fillText(line,512,97+(index-(lines.length-1)/2)*66));
+ lines.forEach((line,index)=>ctx.fillText(line,512,97+(index-(lines.length-1)/2)*lineHeight));
  subtitleTexture.needsUpdate=true;
 }
 // Adapted cue timing for the extended solo edition, from Guion y narración ES–EN.
@@ -2275,7 +2281,7 @@ function updateSubtitles(viewer,elapsed){
  const es=lang.value==='es';
  const age=mixedReality?elapsed:mode==='obsidian'?elapsed-encounterDuration:mode==='fungi'?elapsed-fungiStart:mode==='end'?elapsed-closingStart:elapsed;
  const feedbackAge=firstWeaveAt===null?Infinity:(performance.now()-firstWeaveAt)/1000;
- const cues=mode==='fungi'?[
+ const cues=mixedReality?[]:mode==='fungi'?[
   [79,84,es?'Autopoiesis: la red se mantiene renovando sus propios filamentos.':'Autopoiesis: the network sustains itself by renewing its own threads.']
  ]:mode==='end'?[
   [.75,9,hasReturned?(es?'Como esa figura, existimos al renovar lo que nos sostiene.':'Like that figure, we exist by renewing what sustains us.'):(es?'La red sigue tejiéndose. Nosotros también somos seres del universo.':'The network keeps weaving. We too are beings of the universe.')],
