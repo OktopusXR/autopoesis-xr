@@ -151,7 +151,7 @@ canvas.webgl{touch-action:none}
   </div>
   <p id="status" role="status">Cargando la escena y el acceso a VR…</p>
   <div id="about" hidden>Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La autopoiesis describe cómo un sistema vivo produce y renueva los componentes que sostienen su propia organización. Aquí la red es una metáfora de esa capacidad. Tu gesto puede adelantar un pulso; la red sigue su propio ritmo.</div>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.49</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.50</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -187,7 +187,7 @@ const fungiDuration=104;
 const fungiStart=encounterDuration+obsidianDuration;
 const closingStart=fungiStart+fungiDuration;
 const closingDuration=19.5;
-let closingMenuReady=false;
+let closingMenuReady=false,closingModeRequest=null;
 let roomLightProbe=null,roomLightEstimate=null,roomContrast=1;
 function storyPhase(elapsed){
  if(elapsed<encounterDuration)return 'encounter';
@@ -1929,7 +1929,7 @@ function addLine(label,x,y,width,height,size,color='#D8D5CF'){
 }
 function addButton(action,label,x,y,width,height){
  const mesh = textPanel(label,width,height,action==='explore'?82:74,
-  '#F0E9DD',(['explore','advance','mirror','openPortal','replayPortalVoice','exitPortal','previousMineral','nextMineral'].includes(action))?'#272F2D':null);
+  '#F0E9DD',(['explore','advance','mirror','openPortal','replayPortalVoice','exitPortal','closingMR','closingVR','previousMineral','nextMineral'].includes(action))?'#272F2D':null);
  mesh.position.set(x,y,.012);
  mesh.userData.action=action;
  mesh.renderOrder=8;
@@ -2112,7 +2112,9 @@ function rebuildMenu(){
   }
   if(mode==='fungi'&&portalOffered&&!hasReturned)addButton('openPortal',lang.value==='es'?'Abrir portal a tu espacio':'Open a portal to your room',.81,-.46,.67,.15);
   if(mode==='end'){
-   addButton('explore',lang.value==='es'?'Reiniciar':'Restart',0,-.36,.52,.15);
+   const es=lang.value==='es';
+   addButton('closingMR',es?'Realidad mixta':'Mixed reality',-.40,-.27,.72,.16);
+   addButton('closingVR',es?'Realidad virtual':'Virtual reality',.40,-.27,.72,.16);
   }
  }
 }
@@ -2180,6 +2182,17 @@ function selectAction(action,target){
  if(action==='seed'&&mixedReality){
   actionPosition.copy(pointerOrigin).addScaledVector(pointerDirection,1.37);
   triggerBloom(actionPosition,'portal');
+ }
+ if(action==='closingMR'||action==='closingVR'){
+  if(!closingMenuReady||!session||closingModeRequest)return;
+  const requested=action==='closingMR'?'immersive-ar':'immersive-vr';
+  const current=portalCapable?'immersive-ar':'immersive-vr';
+  if(requested!==current){
+   closingModeRequest=requested;
+   session.end().catch(error=>{closingModeRequest=null;console.warn(error);});
+   return;
+  }
+  action='explore';
  }
  if(action==='explore'){
   closingMenuReady=false;
@@ -2341,7 +2354,7 @@ function preloadPortalVoice(language,retry=false){
  portalVoiceTracks.set(language,track);
  if(track.state!=='idle'&&!(retry&&track.state==='failed'))return;
  track.state='loading';
- const url=new URL(`audio/story-${language}.mp3?v=r18.49`,document.baseURI);
+ const url=new URL(`audio/story-${language}.mp3?v=r18.50`,document.baseURI);
  fetch(url).then(response=>{
   if(!response.ok)throw Error('Audio '+response.status);
   return response.arrayBuffer();
@@ -2440,7 +2453,7 @@ const guideInstructions={
  node:['Enciende el nodo con el aro','Light up the ringed node','◎'],
  portal:['Abre el portal si quieres','Open the portal if you like','→'],
  exitPortal:['Para salir del portal','To leave the portal','→'],
- restart:['Empieza de nuevo si quieres','Start again if you like','→']
+ closingMode:['Elige cómo volver a entrar','Choose how to enter again','→']
 };
 const selectionSteps={
  controller:[
@@ -2506,7 +2519,7 @@ function stageInstruction(storyTime,portalElapsed){
   if(guideMineralChosen&&hasAction('advance'))return 'enter';
   return hasAction('chooseMineral')?'choose':'';
  }
- if(mode==='end')return closingMenuReady&&hasAction('explore')?'restart':'';
+ if(mode==='end')return closingMenuReady&&hasAction('closingMR')&&hasAction('closingVR')?'closingMode':'';
  if(mode!=='fungi')return '';
  if(firstWeaveLabel.visible)return 'node';
  return hasAction('openPortal')?'portal':'';
@@ -2616,6 +2629,9 @@ renderer.xr.addEventListener('sessionend',()=>{
  wristBracelet.visible=false;
  for(const hand of Object.values(livingHands))hand.root.visible=false;
  session=null;menuReady=false;menuPlaced=false;pinchHeld=false;landing.hidden=false;enter.disabled=enterVR.disabled=enterPortal.disabled=false;mode='menu';
+ const requested=closingModeRequest;
+ closingModeRequest=null;
+ if(requested)enterImmersive(requested,false,true);
 });
 let previous=performance.now();
 renderer.setAnimationLoop((now,frame)=>{
@@ -2640,7 +2656,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.49', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.50', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -2803,7 +2819,7 @@ renderer.setAnimationLoop((now,frame)=>{
  renderer.render(scene,camera);
 });
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
-async function enterImmersive(kind,standaloneMR=false){
+async function enterImmersive(kind,standaloneMR=false,fromClosing=false){
  if(!navigator.xr||enteringVR||session)return;
  soundtrack.wake();
  portalVoiceRequested=false;
@@ -2842,7 +2858,14 @@ async function enterImmersive(kind,standaloneMR=false){
   if(session){try{await session.end()}catch{}}session=null;enter.disabled=enterVR.disabled=enterPortal.disabled=false;
   enteringVR=false;mixedReality=false;portalCapable=false;scene.background=originalBackground;
   const message='WebXR: '+error.name+' — '+error.message;
-  setStatus(message);
+  if(fromClosing){
+   const nextButton=kind==='immersive-ar'?enter:enterVR;
+   const es=lang.value==='es';
+   setStatus(kind==='immersive-ar'
+    ?(es?'Pulsa «Entrar» para continuar en realidad mixta.':'Press “Enter” to continue in mixed reality.')
+    :(es?'Pulsa «Entrar en realidad virtual» para continuar.':'Press “Enter virtual reality” to continue.'));
+   nextButton.focus();
+  }else setStatus(message);
   $('previewVRStatus').textContent=message;
   $('previewVRStatus').hidden=false;
  }
