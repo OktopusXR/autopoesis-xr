@@ -151,7 +151,7 @@ canvas.webgl{touch-action:none}
   </div>
   <p id="status" role="status">Cargando la escena y el acceso a VR…</p>
   <div id="about" hidden>Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La autopoiesis describe cómo un sistema vivo produce y renueva los componentes que sostienen su propia organización. Aquí la red es una metáfora de esa capacidad. Tu gesto puede adelantar un pulso; la red sigue su propio ritmo.</div>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.42</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.43</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -1835,14 +1835,30 @@ function acceptXRSource(source){
 function webXRHit(frame,source,reference){
  return applyXRRay(frame,source,reference)?rayHit():undefined;
 }
+function pulseController(source,strength=.26,duration=60){
+ if(!source?.gamepad||source.hand)return;
+ try{
+  const pad=source.gamepad;
+  const result=pad.hapticActuators?.[0]?.pulse
+   ?pad.hapticActuators[0].pulse(strength,duration)
+   :pad.vibrationActuator?.playEffect?.('dual-rumble',{duration,strongMagnitude:strength,weakMagnitude:strength});
+  result?.catch(()=>{});
+ }catch{}
+}
 function onXRSelect(event){
  if(!menuReady||!menuPlaced)return;
  if(!acceptXRSource(event.inputSource)){
-  if(!event.inputSource.hand)selectAction('advance');
+  if(!event.inputSource.hand){
+   const previousSelection=lastSelection;
+   selectAction('advance');
+   if(lastSelection!==previousSelection)pulseController(event.inputSource);
+  }
   return;
  }
  if(!applyXRRay(event.frame,event.inputSource,renderer.xr.getReferenceSpace()))return;
- fireFromRay(rayHit());
+ const hit=rayHit(),previousSelection=lastSelection;
+ fireFromRay(hit);
+ if(lastSelection!==previousSelection)pulseController(event.inputSource);
 }
 function textPanel(content,w,h,size=52,color='#D8D5CF',background=null){
  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=256;
@@ -2065,7 +2081,9 @@ function updateLeftWatch(frame,reference,sources){
  if(Math.abs(x)<.24)watchStickActive=false;
  else if(Math.abs(x)>.64&&!watchStickActive){
   watchStickActive=true;
+  const previousSelection=lastSelection;
   selectAction('stepMineral',Math.sign(x));
+  if(lastSelection!==previousSelection)pulseController(left,.20,45);
  }
 }
 function rebuildMenu(){
@@ -2316,38 +2334,92 @@ function updateSubtitles(viewer,elapsed){
 // Guidance has its own sign, spatial lane and cue sound. The authored caption
 // timeline and the subtitle toggle affect narration independently.
 const guideInstructions={
- look:[['Mira a tu alrededor','Puedes quedarte donde estás.'],['Look around','You can stay where you are.'],'○'],
- lift:[['Levanta la mano izquierda','Los cristales están en tu reloj.'],['Raise your left hand','The crystals are on your watch.'],'↑'],
- choose:[['Elige un cristal','Apunta con la derecha. Junta pulgar e índice o pulsa el gatillo.'],['Choose a crystal','Aim with your right hand. Pinch thumb and index or pull the trigger.'],'◇'],
- enter:[['Pulsa «Entrar a la red»','También puedes esperar y observar.'],['Select “Enter the network”','You can also wait and watch.'],'→'],
- node:[['Activa el nodo con el aro','Apunta. Junta pulgar e índice o pulsa el gatillo.'],['Activate the ringed node','Aim. Pinch thumb and index or pull the trigger.'],'◎'],
- follow:[['Sigue el humo con la mirada','Una presencia sube y la otra baja.'],['Follow the smoke','One presence rises and the other falls.'],'↗'],
- sky:[['Mira hacia arriba','Llegan los meteoritos.'],['Look up','The meteors are coming.'],'↑'],
- portal:[['Abre el portal si quieres','Apunta al cartel y haz pinza o pulsa el gatillo.'],['Open the portal if you like','Aim at the button and pinch or pull the trigger.'],'→'],
- still:[['Quédate quieto','Mira cómo la figura se vuelve a tejer.'],['Stay still','Watch the figure weave itself again.'],'○'],
- move:[['Mueve una mano','Mira cómo responde tu reflejo.'],['Move one hand','Watch how your reflection responds.'],'≈'],
+ look:['Mira a tu alrededor','Look around','○'],
+ basics:['Así puedes elegir','How to select','◇'],
+ lift:['Mira tu lado izquierdo','Look to your left','↑'],
+ choose:['Elige un cristal','Choose a crystal','◇'],
+ enter:['Entra a la red','Enter the network','→'],
+ node:['Enciende el nodo con el aro','Light up the ringed node','◎'],
+ follow:['Sigue el humo con la mirada','Follow the smoke','↗'],
+ sky:['Mira hacia arriba','Look up','↑'],
+ portal:['Abre el portal si quieres','Open the portal if you like','→'],
+ still:['Mira el espejo','Look at the mirror','○'],
+ move:['Mueve una mano','Move one hand','≈'],
+ exitPortal:['Para salir del portal','To leave the portal','→'],
+ restart:['Empieza de nuevo si quieres','Start again if you like','→']
 };
+const selectionSteps={
+ controller:[
+  ['1. Apunta con el mando.','2. Aprieta el gatillo delantero con el índice.'],
+  ['1. Point the controller.','2. Squeeze the front trigger with your index finger.']
+ ],
+ hands:[
+  ['1. Apunta con la mano.','2. Junta el pulgar y el índice. Luego sepáralos.'],
+  ['1. Point with your hand.','2. Touch your thumb and index finger together. Then release.']
+ ],
+ waiting:[
+  ['Pon las manos frente al visor o levanta un mando.'],
+  ['Hold your hands in front of the headset or raise a controller.']
+ ]
+};
+function guideSteps(key,input,language){
+ const es=language==='es',i=es?0:1;
+ const select=selectionSteps[input][i];
+ switch(key){
+  case 'look':return [es?'Puedes quedarte donde estás. Gira la cabeza despacio.':'Stay where you are. Turn your head slowly.'];
+  case 'lift':return [input==='controller'
+   ?(es?'Levanta el mando izquierdo para ver el reloj.':'Raise the left controller to see the watch.')
+   :(es?'Levanta la muñeca izquierda para ver el reloj.':'Raise your left wrist to see the watch.')];
+  case 'choose':
+   if(input==='controller')return es?['1. Mira el reloj del mando izquierdo.','2. Mueve su palanca a un lado para cambiar de cristal.']:['1. Look at the watch on your left controller.','2. Move its thumbstick sideways to change crystal.'];
+   if(input==='hands')return es?['1. Mantén la muñeca izquierda levantada.','2. Apunta a un cristal con la derecha.','3. Junta y separa el pulgar y el índice derechos.']:['1. Keep your left wrist raised.','2. Point at a crystal with your right hand.','3. Pinch and release your right thumb and index finger.'];
+   return select;
+  case 'enter':
+   if(input==='waiting')return select;
+   if(input==='hands')return es
+    ?['1. Busca «Entrar a la red» en el reloj.','2. Apunta con la mano derecha.','3. Junta y separa el pulgar y el índice derechos.']
+    :['1. Find “Enter the network” on the watch.','2. Point with your right hand.','3. Pinch and release your right thumb and index finger.'];
+   return es
+    ?['1. Busca «Entrar a la red» en el reloj.','2. Apunta con el mando derecho.','3. Aprieta su gatillo delantero con el índice.']
+    :['1. Find “Enter the network” on the watch.','2. Point with your right controller.','3. Squeeze its front trigger with your index finger.'];
+  case 'follow':return [es?'Una figura sube y la otra baja.':'One figure rises and the other falls.'];
+  case 'sky':return [es?'Llegan los meteoritos. Sigue uno con la mirada.':'Meteors are coming. Follow one with your eyes.'];
+  case 'still':return [es?'Quédate quieto y observa cómo se forma la figura.':'Stay still and watch the figure form.'];
+  case 'move':return [input==='controller'?(es?'Mueve despacio la mano que sostiene el mando.':'Slowly move the hand holding the controller.'):(es?'Levanta una mano y muévela despacio.':'Raise one hand and move it slowly.')];
+  case 'exitPortal':return [es?'Busca «Salir del portal» debajo del espejo.':'Find “Exit the portal” below the mirror.',...select];
+  default:return select;
+ }
+}
 const instructionCanvas=document.createElement('canvas');
-instructionCanvas.width=1024;instructionCanvas.height=264;
+instructionCanvas.width=1024;instructionCanvas.height=336;
 const instructionContext=instructionCanvas.getContext('2d');
 const instructionMap=new THREE.CanvasTexture(instructionCanvas);
 instructionMap.colorSpace=THREE.SRGBColorSpace;
-const instructionPanel=new THREE.Mesh(new THREE.PlaneGeometry(.92,.235),new THREE.MeshBasicMaterial({
+const instructionPanel=new THREE.Mesh(new THREE.PlaneGeometry(1.01,.331),new THREE.MeshBasicMaterial({
  map:instructionMap,transparent:true,depthTest:false,depthWrite:false,toneMapped:false
 }));
 instructionPanel.renderOrder=11;
 instructionPanel.visible=false;
 scene.add(instructionPanel);
+const instructionOutline=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([
+ new THREE.Vector3(-.51,-.17,0),new THREE.Vector3(.51,-.17,0),
+ new THREE.Vector3(.51,.17,0),new THREE.Vector3(-.51,.17,0)
+]),new THREE.LineBasicMaterial({color:0xb5ffee,transparent:true,opacity:0,depthTest:false,depthWrite:false}));
+instructionOutline.renderOrder=12;
+instructionPanel.add(instructionOutline);
 const instructionEye=new THREE.Vector3(),instructionOffset=new THREE.Vector3(),instructionRotation=new THREE.Quaternion();
-let instructionKey='',instructionLanguage='',instructionStart=0;
+let instructionKey='',instructionLanguage='',instructionInput='',instructionStart=0;
 function stageInstruction(now,storyTime){
- if(mixedReality)return now*.001-mirrorBirth<7.5?'still':'move';
- if(mode==='encounter')return storyTime<10?'look':'';
+ if(mixedReality){
+  const age=now*.001-mirrorBirth;
+  return age<6?'still':age<15?'move':'exitPortal';
+ }
+ if(mode==='encounter')return storyTime<5?'look':storyTime<15?'basics':'';
  if(mode==='obsidian'){
   const age=storyTime-encounterDuration;
-  return age<4?'lift':guideMineralChosen||age>=22?'enter':'choose';
+  return age<6?'lift':guideMineralChosen||age>=22?'enter':'choose';
  }
- if(mode==='end')return '';
+ if(mode==='end')return closingMenuReady?'restart':'';
  if(mode!=='fungi')return '';
  const age=storyTime-fungiStart;
  if(firstWeaveAt===null&&age<34)return 'node';
@@ -2356,43 +2428,53 @@ function stageInstruction(now,storyTime){
  if(portalOffered&&!hasReturned&&age>=67)return 'portal';
  return '';
 }
-function drawInstruction(key,language){
+function drawInstruction(key,language,input){
  const ctx=instructionContext;
- const entry=guideInstructions[key];
- const [title,detail]=entry[language==='es'?0:1];
- ctx.clearRect(0,0,1024,264);
+ const entry=guideInstructions[key],es=language==='es';
+ const steps=guideSteps(key,input,language);
+ ctx.clearRect(0,0,1024,336);
  ctx.fillStyle='#0D2433';ctx.beginPath();
- if(typeof ctx.roundRect==='function')ctx.roundRect(5,5,1014,254,38);
- else ctx.rect(5,5,1014,254);
- ctx.fill();ctx.lineWidth=5;ctx.strokeStyle='#8EE5D4';ctx.stroke();
+ if(typeof ctx.roundRect==='function')ctx.roundRect(6,6,1012,324,38);
+ else ctx.rect(6,6,1012,324);
+ ctx.fill();ctx.lineWidth=6;ctx.strokeStyle='#8EE5D4';ctx.stroke();
  ctx.fillStyle='#C1FBEF';ctx.textBaseline='middle';ctx.textAlign='center';
- ctx.font='600 100px system-ui, sans-serif';ctx.fillText(entry[2],84,127,108);
- ctx.fillStyle='#FFFFFF';ctx.textAlign='left';ctx.font='700 68px system-ui, sans-serif';
- ctx.fillText(title,157,84,823);
- ctx.fillStyle='#DEFFF7';ctx.font='500 43px system-ui, sans-serif';
- ctx.fillText(detail,157,180,823);
+ ctx.font='600 84px system-ui, sans-serif';ctx.fillText(entry[2],81,151,102);
+ ctx.textAlign='left';
+ ctx.font='700 29px system-ui, sans-serif';
+ ctx.fillText(es?'INSTRUCCIÓN':'INSTRUCTION',151,48);
+ ctx.fillStyle='#FFFFFF';ctx.font='700 57px system-ui, sans-serif';
+ ctx.fillText(entry[es?0:1],151,111,823);
+ ctx.fillStyle='#DEFFF7';ctx.font='500 40px system-ui, sans-serif';
+ steps.forEach((step,index)=>ctx.fillText(step,151,177+55*index,823));
  instructionMap.needsUpdate=true;
 }
-function updateInstruction(viewer,now,storyTime){
+function updateInstruction(viewer,now,storyTime,sources){
  const key=viewer&&stageInstruction(now,storyTime);
  instructionPanel.visible=Boolean(key);
  if(!key){instructionKey='';return;}
  const language=lang.value;
- if(key!==instructionKey||language!==instructionLanguage){
-  drawInstruction(key,language);
+ const controller=sources.find(source=>!source.hand&&source.gamepad&&source.targetRayMode==='tracked-pointer'&&source.handedness==='right')
+  ||sources.find(source=>!source.hand&&source.gamepad&&source.targetRayMode==='tracked-pointer');
+ const input=controller?'controller':sources.some(source=>source.hand)?'hands':'waiting';
+ if(key!==instructionKey||language!==instructionLanguage||input!==instructionInput){
+  drawInstruction(key,language,input);
   if(key!==instructionKey){
    instructionStart=now;
+   pulseController(controller,.13,35);
    if(soundtrack.enabled&&soundtrack.ctx?.state==='running'){
     soundtrack.play(soundtrack.pluck,.054,1.16,-1);
     soundtrack.play(soundtrack.pluck,.034,1.47,-1,.16);
    }
   }
-  instructionKey=key;instructionLanguage=language;
+  instructionKey=key;instructionLanguage=language;instructionInput=input;
  }
  const age=(now-instructionStart)/1000;
- const pulse=1+.035*(1-THREE.MathUtils.smoothstep(age,0,1.45))*Math.sin(age*7)**2;
+ const highlight=1-THREE.MathUtils.smoothstep(age,.12,1.65);
+ const pulse=1+.045*highlight*Math.sin(age*3)**2;
+ instructionOutline.material.opacity=.15+.62*highlight;
+ instructionOutline.scale.setScalar(1+.06*highlight*Math.sin(age*3)**2);
  if(mixedReality&&mirrorRoot.visible){
-  instructionOffset.set(1.08,-.12,.045).applyQuaternion(mirrorRoot.quaternion);
+  instructionOffset.set(1.02,-.12,.045).applyQuaternion(mirrorRoot.quaternion);
   instructionPanel.position.copy(mirrorRoot.position).add(instructionOffset);
   instructionPanel.quaternion.copy(mirrorRoot.quaternion);
   instructionPanel.scale.setScalar(.70*pulse);
@@ -2465,7 +2547,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.42', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.43', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -2614,7 +2696,7 @@ renderer.setAnimationLoop((now,frame)=>{
    mrTarget.visible=menuPlaced&&!mrSeeded;
    mrTarget.scale.setScalar(1+.12*Math.sin(time*4));
   }else updateSubtitles(viewer,Math.max(0,(now-encounterStart)/1000));
-  updateInstruction(viewer,now,(now-encounterStart)/1000);
+  updateInstruction(viewer,now,(now-encounterStart)/1000,sources);
   if(viewer&&now-lastAudioPose>45){soundtrack.hear(viewer,camera);lastAudioPose=now;}
  }
  if(!isVR){
