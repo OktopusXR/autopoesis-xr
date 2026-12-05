@@ -151,7 +151,7 @@ canvas.webgl{touch-action:none}
   </div>
   <p id="status" role="status">Cargando la escena y el acceso a VR…</p>
   <div id="about" hidden>Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La autopoiesis describe cómo un sistema vivo produce y renueva los componentes que sostienen su propia organización. Aquí la red es una metáfora de esa capacidad. Tu gesto puede adelantar un pulso; la red sigue su propio ritmo.</div>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.47</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.48</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -2299,7 +2299,7 @@ const narrationScript=[
  [
   92,
   100,
-  "Somos parte de sus relaciones.",
+  "Somos parte de sus vínculos.",
   "We are part of its relationships."
  ]
 ];
@@ -2307,7 +2307,7 @@ const thresholdScript=[
  [1,7,'Cada ser es un mundo que se hace a sí mismo.','Each living being sustains its own world.'],
  [7,13,'Antes del encuentro, reconoce tu propia presencia.','Before the encounter, notice your own presence.'],
  [13,19,'No vienes a dar vida a este universo.','You do not come here to give this universe life.'],
- [19,23.6,'Vienes a formar parte de sus relaciones.','You come to take part in its relationships.']
+ [19,23.6,'Vienes a formar parte de sus vínculos.','You come to take part in its relationships.']
 ];
 const portalScript=[
  [2,9,'En el espejo, la figura se deshace en hilos de luz.','In the mirror, the figure unravels into threads of light.'],
@@ -2319,7 +2319,7 @@ const closingReflection=[[0.75,9,"La red sigue tejiéndose. Nosotros también so
 const closingPortalReflection=[0.75,9,"Como esa figura, existimos al renovar lo que nos sostiene.","Like that figure, we exist by renewing what sustains us."];
 const voiceCueOrder=[...thresholdScript,...narrationScript,...portalScript,fungiReflection,...closingReflection,closingPortalReflection];
 const voiceCueIndex=new Map(voiceCueOrder.map((cue,index)=>[cue,index]));
-const voiceSpriteCuts={"es":[[0,2.342333],[2.442333,2.699417],[5.24175,2.191042],[7.532792,2.214917],[9.847708,1.309542],[11.25725,1.168708],[12.525958,2.548708],[15.174667,2.990708],[18.265375,2.41225],[20.777625,2.353833],[23.231458,2.20425],[25.535708,2.189708],[27.825417,2.074917],[30.000333,1.658208],[31.758542,2.574083],[34.432625,4.198667],[38.731292,4.178792],[43.010083,3.5275],[46.637583,3.584042],[50.321625,3.364792],[53.786417,3.015292]],"en":[[0,2.737458],[2.837458,2.840042],[5.7775,2.889333],[8.766833,2.572833],[11.439667,1.88175],[13.421417,1.471167],[14.992583,4.687208],[19.779792,3.667917],[23.547708,2.761833],[26.409542,3.040875],[29.550417,2.366083],[32.0165,2.53925],[34.65575,2.550708],[37.306458,2.588],[39.994458,4.012],[44.106458,5.930708],[50.137167,5.623208],[55.860375,4.784042],[60.744417,4.140292],[64.984708,4.210958],[69.295667,4.189]]};
+const voiceSpriteCuts={"es":[[0,2.577667],[2.677667,3.070125],[5.847792,2.343],[8.290792,2.343],[10.733792,1.745667],[12.579458,1.377917],[14.057375,2.961667],[17.119042,3.495],[20.714042,2.863542],[23.677583,2.492333],[26.269917,2.513667],[28.883583,2.620333],[31.603917,2.266625],[33.970542,1.809667],[35.880208,2.838917],[38.819125,4.796333],[43.715458,5.287],[49.102458,4.007],[53.209458,4.032167],[57.341625,3.887667],[61.329292,3.5445]],"en":[[0,2.737458],[2.837458,2.840042],[5.7775,2.889333],[8.766833,2.572833],[11.439667,1.88175],[13.421417,1.471167],[14.992583,4.687208],[19.779792,3.667917],[23.547708,2.761833],[26.409542,3.040875],[29.550417,2.366083],[32.0165,2.53925],[34.65575,2.550708],[37.306458,2.588],[39.994458,4.012],[44.106458,5.930708],[50.137167,5.623208],[55.860375,4.784042],[60.744417,4.140292],[64.984708,4.210958],[69.295667,4.189]]};
 const portalVoiceTracks=new Map();
 let storyVoiceWaitUntil=0;
 let portalVoiceContext=null,portalVoiceSource=null,portalVoiceCue=-1,portalVoiceLanguage='';
@@ -2341,7 +2341,7 @@ function preloadPortalVoice(language,retry=false){
  portalVoiceTracks.set(language,track);
  if(track.state!=='idle'&&!(retry&&track.state==='failed'))return;
  track.state='loading';
- const url=new URL(`audio/story-${language}.mp3?v=r18.47`,document.baseURI);
+ const url=new URL(`audio/story-${language}.mp3?v=r18.48`,document.baseURI);
  fetch(url).then(response=>{
   if(!response.ok)throw Error('Audio '+response.status);
   return response.arrayBuffer();
@@ -2442,7 +2442,6 @@ const guideInstructions={
  enter:['Entra a la red','Enter the network','→'],
  node:['Enciende el nodo con el aro','Light up the ringed node','◎'],
  follow:['Sigue el humo con la mirada','Follow the smoke','↗'],
- sky:['Mira hacia arriba','Look up','↑'],
  portal:['Abre el portal si quieres','Open the portal if you like','→'],
  still:['Mira el espejo','Look at the mirror','○'],
  move:['Mueve una mano','Move one hand','≈'],
@@ -2484,7 +2483,6 @@ function guideSteps(key,input,language){
     ?['1. Busca «Entrar a la red» en el reloj.','2. Apunta con el mando derecho.','3. Aprieta su gatillo delantero con el índice.']
     :['1. Find “Enter the network” on the watch.','2. Point with your right controller.','3. Squeeze its front trigger with your index finger.'];
   case 'follow':return [es?'Una figura sube y la otra baja.':'One figure rises and the other falls.'];
-  case 'sky':return [es?'Llegan los meteoritos. Sigue uno con la mirada.':'Meteors are coming. Follow one with your eyes.'];
   case 'still':return [es?'Quédate quieto y observa cómo se forma la figura.':'Stay still and watch the figure form.'];
   case 'move':return [input==='controller'?(es?'Mueve despacio la mano que sostiene el mando.':'Slowly move the hand holding the controller.'):(es?'Levanta una mano y muévela despacio.':'Raise one hand and move it slowly.')];
   case 'exitPortal':return [es?'Busca «Salir del portal» debajo del espejo.':'Find “Exit the portal” below the mirror.',...select];
@@ -2525,7 +2523,6 @@ function stageInstruction(now,storyTime){
  const age=storyTime-fungiStart;
  if(firstWeaveAt===null&&age<34)return 'node';
  if(age>=34&&age<41)return 'follow';
- if(age>=54&&age<66)return 'sky';
  if(portalOffered&&!hasReturned&&age>=67)return 'portal';
  return '';
 }
@@ -2658,7 +2655,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.47', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.48', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
