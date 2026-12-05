@@ -151,7 +151,7 @@ canvas.webgl{touch-action:none}
   </div>
   <p id="status" role="status">Cargando la escena y el acceso a VR…</p>
   <div id="about" hidden>Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La autopoiesis describe cómo un sistema vivo produce y renueva los componentes que sostienen su propia organización. Aquí la red es una metáfora de esa capacidad. Tu gesto puede adelantar un pulso; la red sigue su propio ritmo.</div>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.43</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.44</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -2295,9 +2295,9 @@ const thresholdScript=[
  [19,23.6,'Vienes a formar parte de sus relaciones.','You come to take part in its relationships.']
 ];
 const portalScript=[
- [2,9,'En este espejo, la figura se deshace y vuelve a formarse.','In this mirror, the figure breaks apart and forms again.'],
- [9,18,'Un ser vivo produce y renueva sus propios componentes. Esa red de procesos mantiene su organización.','A living system produces and renews its own components. That network of processes maintains its organization.'],
- [18,26,'Tu presencia cambia la figura. La red sigue rehaciéndose. Ahí está la metáfora de la autopoiesis.','Your presence changes the figure. The network keeps remaking itself. That is the metaphor for autopoiesis.']
+ [2,9,'En el espejo, la figura se deshace en hilos de luz.','In the mirror, the figure unravels into threads of light.'],
+ [9,18,'Los hilos se encuentran otra vez. Con lo que se desprende, la figura vuelve a tejerse.','The threads find one another again. From what falls away, the figure weaves itself anew.'],
+ [18,26,'Mueves la mano y la luz cambia de rumbo. Cuando te quedas quieto, los hilos siguen tejiéndose.','You move your hand and the light shifts. When you grow still, the threads keep weaving.']
 ];
 function updateSubtitles(viewer,elapsed){
  const es=lang.value==='es';
@@ -2547,7 +2547,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.43', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.44', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
