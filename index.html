@@ -27,6 +27,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #D7A25C;outline-offset:3p
 .options label{display:flex;gap:9px;align-items:center}
 .options select{font:inherit;border-radius:8px;padding:8px;background:#1d2324;color:#e9e3dd;border:1px solid #858a89}
 .options input{width:18px;height:18px;accent-color:#7E9A7A}
+.entry-controls{max-width:650px;margin:13px 0 0;color:#e0d9e2;font-size:14px}
 #status{font-size:13px;color:#e9cfaa;min-height:22px;margin:11px 0}
 .foot{font-size:12px;color:#abb3ae;letter-spacing:.05em;margin-top:21px}
 a{color:#d2d9d7}
@@ -188,6 +189,7 @@ canvas.webgl{touch-action:none}
    <button id="enterVR" type="button" disabled>Entrar en realidad virtual</button>
    <button id="previewBtn" type="button" disabled>EXPERIENCIA 360°</button>
   </div>
+  <p id="questSelectInputs" class="entry-controls" hidden>Con mandos, apunta al botón y aprieta el gatillo delantero. Con seguimiento de manos, apunta al botón y junta el pulgar con el índice.</p>
   <p id="status" role="status">Cargando la escena y el acceso a VR…</p>
   <details id="about">
    <summary id="aboutTitle">Sobre la obra</summary>
@@ -217,7 +219,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.78</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.79</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -318,6 +320,9 @@ function refreshDOM(){
  $('tagline').textContent=t().tagline;enter.textContent=t().enter;
  $('langLabel').textContent=t().language;$('subsLabel').textContent=t().subtitles;
  const spanish=lang.value==='es';
+ $('questSelectInputs').textContent=spanish?
+  'Con mandos, apunta al botón y aprieta el gatillo delantero. Con seguimiento de manos, apunta al botón y junta el pulgar con el índice.':
+  'With controllers, point at the button and press the front trigger. With hand tracking, aim at the button and pinch your thumb and index finger.';
  $('previewBtn').textContent=spanish?'EXPERIENCIA 360°':'360° EXPERIENCE';
  enterPortal.textContent=spanish?'Entrar al portal':'Enter the portal';
  enterVR.textContent=spanish?'Entrar en realidad virtual':'Enter virtual reality';
@@ -2521,6 +2526,13 @@ function rayHit(){
 function webXRHit(frame,source,reference){
  return applyXRRay(frame,source,reference)?rayHit():undefined;
 }
+function fingerRayHit(indexPose,distalPose){
+ if(!indexPose||!distalPose)return;
+ const a=indexPose.transform.position,d=distalPose.transform.position;
+ pointerOrigin.set(a.x,a.y,a.z);
+ pointerDirection.set(a.x-d.x,a.y-d.y,a.z-d.z).normalize();
+ return rayHit();
+}
 function pulseController(source,strength=.26,duration=60){
  if(!source?.gamepad||source.hand)return;
  try{
@@ -2869,6 +2881,8 @@ function addPortalInvitation(){
  addButton('openPortal',lang.value==='es'?'Entrar al portal  →':'Enter the portal  →',0,-.23,.67,.13);
 }
 const closingLayers=[];
+const closingAimOrigin=new THREE.Vector3();
+let closingHint=null,closingHintInput='';
 function addClosingLayer(top,height,delay,duration,paint,after=false){
  const canvas=document.createElement('canvas');
  canvas.width=1024;canvas.height=height;
@@ -2878,14 +2892,15 @@ function addClosingLayer(top,height,delay,duration,paint,after=false){
  const texture=new THREE.CanvasTexture(canvas);
  texture.colorSpace=THREE.SRGBColorSpace;
  texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
- const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1.62,height*1.08/680),new THREE.MeshBasicMaterial({
+ const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1.72,height*1.16/720),new THREE.MeshBasicMaterial({
   map:texture,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,opacity:0
  }));
- const y=.54-(top+height/2)*1.08/680;
+ const y=.58-(top+height/2)*1.16/720;
  mesh.position.set(0,y,after ? .007 : 0);
  mesh.renderOrder=after?8:7;
  menuRoot.add(mesh);
  closingLayers.push({mesh,y,delay,duration,offset:after ? .025 : 0});
+ return {ctx,canvas,texture};
 }
 function addClosingText(lines,top,height,delay,duration,{font,color,spacing}){
  addClosingLayer(top,height,delay,duration,ctx=>{
@@ -2894,56 +2909,124 @@ function addClosingText(lines,top,height,delay,duration,{font,color,spacing}){
   lines.forEach((line,i)=>ctx.fillText(line,512,height/2+(i-(lines.length-1)/2)*spacing,926));
  },true);
 }
+function addClosingButton(action,x,top,width,height,label,detail,start,end,ink){
+ const canvas=document.createElement('canvas');
+ canvas.width=512;canvas.height=148;
+ const ctx=canvas.getContext('2d');
+ const fill=ctx.createLinearGradient(0,0,512,148);
+ fill.addColorStop(0,start);fill.addColorStop(1,end);
+ ctx.beginPath();
+ if(ctx.roundRect)ctx.roundRect(5,5,502,138,44);else ctx.rect(5,5,502,138);
+ ctx.fillStyle=fill;ctx.fill();
+ ctx.strokeStyle=start;ctx.lineWidth=3;ctx.stroke();
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=ink;
+ ctx.font='700 45px "DM Sans", system-ui, sans-serif';
+ ctx.fillText(label,256,detail?54:75,453);
+ if(detail){
+  ctx.font='500 29px "DM Sans", system-ui, sans-serif';
+  ctx.fillText(detail,256,103,453);
+ }
+ const texture=new THREE.CanvasTexture(canvas);
+ texture.colorSpace=THREE.SRGBColorSpace;
+ const mesh=new THREE.Mesh(new THREE.PlaneGeometry(width,height*1.16/720),new THREE.MeshBasicMaterial({
+  map:texture,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,opacity:0
+ }));
+ const y=.58-(top+height/2)*1.16/720;
+ mesh.position.set(x,y,.012);
+ mesh.visible=false;
+ mesh.renderOrder=9;
+ mesh.userData.action=action;
+ menuRoot.add(mesh);
+ menuButtons.push(mesh);
+ closingLayers.push({mesh,y,delay:5.1,duration:1.05,offset:.022,interactive:true});
+}
 function addClosingMenu(){
  const es=lang.value==='es';
- addClosingLayer(0,680,0,1.2,ctx=>{
-  const background=ctx.createLinearGradient(0,0,1024,680);
-  background.addColorStop(0,'#1c2630');
-  background.addColorStop(1,'#14131f');
+ addClosingLayer(0,720,0,1.4,ctx=>{
   ctx.beginPath();
-  if(ctx.roundRect)ctx.roundRect(8,8,1008,664,42);else ctx.rect(8,8,1008,664);
-  ctx.fillStyle=background;ctx.fill();
-  ctx.strokeStyle='#758f87';ctx.lineWidth=3;ctx.stroke();
-  ctx.globalAlpha=.32;
-  for(let i=0;i<5;i++){
-   ctx.beginPath();
-   ctx.moveTo(12,611+i*11);
-   ctx.bezierCurveTo(224,575-i*4,769,703-i*8,1012,601+i*12);
-   ctx.strokeStyle=i%2?'#617698':'#78aaa0';ctx.lineWidth=1.1;ctx.stroke();
+  if(ctx.roundRect)ctx.roundRect(7,7,1010,706,55);else ctx.rect(7,7,1010,706);
+  const night=ctx.createLinearGradient(0,0,810,720);
+  night.addColorStop(0,'#201d3b');night.addColorStop(.52,'#191b30');night.addColorStop(1,'#111e28');
+  ctx.fillStyle=night;ctx.fill();
+  ctx.strokeStyle='rgba(217,224,240,.33)';ctx.lineWidth=2;ctx.stroke();
+  ctx.save();ctx.clip();
+  const glow=ctx.createRadialGradient(901,118,15,901,118,510);
+  glow.addColorStop(0,'rgba(156,125,206,.29)');glow.addColorStop(1,'rgba(156,125,206,0)');
+  ctx.fillStyle=glow;ctx.fillRect(0,0,1024,720);
+  const bloom=ctx.createRadialGradient(92,675,13,92,675,380);
+  bloom.addColorStop(0,'rgba(122,188,181,.17)');bloom.addColorStop(1,'rgba(122,188,181,0)');
+  ctx.fillStyle=bloom;ctx.fillRect(0,0,1024,720);
+  ctx.lineWidth=1.15;ctx.strokeStyle='rgba(193,209,234,.22)';
+  for(let i=0;i<6;i++){
+   ctx.beginPath();ctx.moveTo(-8,600+i*18);
+   ctx.bezierCurveTo(227,657+i*11,816,650-i*12,1035,705-i*8);
+   ctx.stroke();
   }
-  ctx.globalAlpha=1;
+  ctx.restore();
+  ctx.strokeStyle='rgba(225,215,250,.28)';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(356,302);ctx.lineTo(668,302);ctx.stroke();
  });
- addClosingText(['Autopoesis'],16,156,.2,1.45,{
-  font:'132px "Instrument Serif", Georgia, serif',color:'#fff1df',spacing:0
+ addClosingText(['Autopoesis'],14,133,.25,1.5,{
+  font:'120px "Instrument Serif", Georgia, serif',color:'#fff0dd',spacing:0
  });
- addClosingText(['C O S M O   F U N G I'],146,67,.85,1.3,{
-  font:'600 34px "DM Sans", system-ui, sans-serif',color:'#c7f1df',spacing:0
+ addClosingText(['C O S M O   F U N G I'],129,55,.9,1.25,{
+  font:'600 30px "DM Sans", system-ui, sans-serif',color:'#d8cafa',spacing:0
  });
  addClosingText(es?[
-  'Una obra inmersiva que imagina una red micelial viva.',
-  'Inspirada en la autopoiesis de Humberto Maturana',
-  'y Francisco Varela: la red renueva los filamentos',
-  'que la sostienen y responde a tus gestos.'
+  'Una obra inmersiva sobre una red micelial que se rehace.',
+  'Inspirada en la autopoiesis de Humberto Maturana y Francisco Varela,',
+  'la red renueva los filamentos que la sostienen.'
  ]:[
-  'An immersive artwork imagining a living mycelial network.',
-  'Inspired by Humberto Maturana and Francisco Varela’s',
-  'concept of autopoiesis: the network renews the threads',
-  'that sustain it and responds to your gestures.'
- ],209,171,1.65,1.25,{font:'500 31px "DM Sans", system-ui, sans-serif',color:'#e9e7e8',spacing:39});
- addClosingText([es?'Una obra de Ricardo P. Tapia Fernández':'A work by Ricardo P. Tapia Fernández'],388,54,2.85,1.2,{
-  font:'600 28px "DM Sans", system-ui, sans-serif',color:'#c7f1df',spacing:0
+  'An immersive artwork about a mycelial network that remakes itself.',
+  'Inspired by Humberto Maturana and Francisco Varela’s autopoiesis,',
+  'the network renews the threads that sustain it.'
+ ],186,103,1.65,1.3,{font:'500 28px "DM Sans", system-ui, sans-serif',color:'#eee9f0',spacing:34});
+ addClosingText([es?'D I R E C C I Ó N   Y   C R E A C I Ó N':'D I R E C T I O N   A N D   C R E A T I O N'],311,33,2.85,1.1,{
+  font:'600 19px "DM Sans", system-ui, sans-serif',color:'#e7ccac',spacing:0
  });
- addButton('restartVR',es?'Reiniciar en VR':'Restart in VR',-.37,-.263,.67,.136);
- addButton('restartMR',es?'Reiniciar en MR':'Restart in MR',.37,-.263,.67,.136);
- addButton('finishExperience',es?'Salir':'Exit',0,-.423,.33,.103);
- for(const mesh of menuButtons){
-  mesh.visible=false;
-  mesh.material.opacity=0;
-  mesh.renderOrder=9;
-  closingLayers.push({mesh,y:mesh.position.y,delay:3.65,duration:1.15,offset:.025,interactive:true});
- }
+ addClosingText(['Ricardo P. Tapia Fernández'],346,58,3.2,1.3,{
+  font:'53px "Instrument Serif", Georgia, serif',color:'#fff0dd',spacing:0
+ });
+ addClosingText(es?[
+  'Artista tecnocreativo chileno, programador de videojuegos',
+  'y fundador de Oktopus Art Studio. Desde hace más de veinte años',
+  'crea obras interactivas, performances y experiencias XR',
+  'que reúnen arte, ciencia y tecnología.'
+ ]:[
+  'A Chilean creative technologist, game programmer,',
+  'and founder of Oktopus Art Studio. For over twenty years,',
+  'he has created interactive works, performances, and XR experiences',
+  'that bring art, science, and technology together.'
+ ],405,94,3.8,1.25,{font:'500 24px "DM Sans", system-ui, sans-serif',color:'#e5e5ef',spacing:24});
+ addClosingButton('restartVR',-.372,564,.67,79,es?'Volver en VR':'Restart in VR',
+  es?'Mundo virtual':'Virtual world','#ffe6c8','#efba9b','#2e2435');
+ addClosingButton('restartMR',.372,564,.67,79,es?'Volver en MR':'Restart in MR',
+  es?'Con tu habitación visible':'With your room visible','#e0d9fb','#b9c4ef','#282543');
+ addClosingButton('finishExperience',0,653,.25,41,es?'Salir':'Exit','','#414359','#292e43','#e8e5f5');
+ closingHint=addClosingLayer(504,51,4.85,1.1,()=>{},true);
+ closingHintInput='';
+ updateClosingHint([]);
 }
-function animateClosingMenu(now){
+function updateClosingHint(sources){
+ if(!closingHint)return;
+ const hands=sources.some(source=>source.hand);
+ const controllers=sources.some(source=>!source.hand&&source.targetRayMode==='tracked-pointer');
+ const input=hands===controllers?'both':hands?'hands':'controllers';
+ if(input===closingHintInput)return;
+ closingHintInput=input;
+ const {ctx,canvas,texture}=closingHint,es=lang.value==='es';
+ const handText=es?'Manos · Apunta al botón y junta pulgar e índice.':
+  'Hands · Point at a button and pinch thumb and index.';
+ const controllerText=es?'Mandos · Apunta al botón y aprieta el gatillo delantero.':
+  'Controllers · Point at a button and press the front trigger.';
+ const lines=input==='both'?[controllerText,handText]:[input==='hands'?handText:controllerText];
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ ctx.fillStyle='#f7f0fa';ctx.font='600 22px "DM Sans", system-ui, sans-serif';
+ lines.forEach((line,i)=>ctx.fillText(line,512,27+(i-(lines.length-1)/2)*24,935));
+ texture.needsUpdate=true;
+}
+function animateClosingMenu(now,sources){
+ updateClosingHint(sources);
  const age=(now-closingMenuAt)/1000;
  for(const {mesh,y,delay,duration,offset,interactive} of closingLayers){
   const visibility=smooth(age,delay,delay+duration);
@@ -2953,6 +3036,7 @@ function animateClosingMenu(now){
  }
 }
 function rebuildMenu(){
+ closingHint=null;
  closingLayers.length=0;
  clearMenu();
  const p=t();
@@ -3551,7 +3635,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.78', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.79', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -3664,12 +3748,21 @@ renderer.setAnimationLoop((now,frame)=>{
    menuRoot.quaternion.copy(anchoredMenuRotation);
   }
   updateCrystalControls(left,frame,reference);
-  if(mode==='end'&&closingMenuReady)animateClosingMenu(now);
+  if(mode==='end'&&closingMenuReady)animateClosingMenu(now,sources);
   let pointedHit;
   const ritual=isCrystalRitual();
   const aimingSources=ritual?(crystalMenuPlaced?sources.filter(source=>source.handedness==='right'):[]):sources;
+  const closing=mode==='end'&&closingMenuReady;
   for(const source of aimingSources){
-   pointedHit ||= webXRHit(frame,source,reference);
+   pointedHit=webXRHit(frame,source,reference);
+   if(!pointedHit&&closing&&source.hand&&frame&&reference){
+    const index=source.hand.get('index-finger-tip'),distal=source.hand.get('index-finger-phalanx-distal');
+    pointedHit=fingerRayHit(index&&frame.getJointPose(index,reference),distal&&frame.getJointPose(distal,reference));
+   }
+   if(pointedHit){
+    if(closing)closingAimOrigin.copy(pointerOrigin);
+    break;
+   }
   }
   const currentPinches=new Set();
   if(frame&&reference){
@@ -3688,13 +3781,11 @@ renderer.setAnimationLoop((now,frame)=>{
      if(pinching&&!pinchingSources.has(source)){
       const nativeRay=applyXRRay(frame,source,reference);
       let hit=nativeRay?rayHit():undefined;
-      if(!hit&&distalPose){
-       const d=distalPose.transform.position;
-       pointerOrigin.set(a.x,a.y,a.z);
-       pointerDirection.set(a.x-d.x,a.y-d.y,a.z-d.z).normalize();
-       hit=rayHit();
+      if(!hit&&distalPose)hit=fingerRayHit(indexPose,distalPose);
+      if(!pointedHit&&hit){
+       pointedHit=hit;
+       if(closing)closingAimOrigin.copy(pointerOrigin);
       }
-      pointedHit ||= hit;
       if(nativeRay||distalPose)fireFromRay(hit);
      }
     }
@@ -3708,7 +3799,17 @@ renderer.setAnimationLoop((now,frame)=>{
    obsidianHalo.material.opacity=targeted?.95:.56;
   }
   showWatchAim(pointedHit,frame,reference,sources);
-  focusDot.visible=Boolean(pointedHit);
+  focusDot.renderOrder=closing?11:6;
+  watchBeam.renderOrder=closing?10:9;
+  watchBeam.material.opacity=closing ? .32 : .56;
+  if(closing&&pointedHit&&mode==='end'){
+   const start=closingAimOrigin,tip=pointedHit.point;
+   watchBeamPositions.setXYZ(0,start.x,start.y,start.z);
+   watchBeamPositions.setXYZ(1,tip.x,tip.y,tip.z);
+   watchBeamPositions.needsUpdate=true;
+   watchBeam.visible=true;
+  }
+  focusDot.visible=Boolean(pointedHit&&(!closing||mode==='end'));
   if(focusDot.visible){
    focusDot.position.copy(pointedHit.point);
   }
@@ -3815,6 +3916,9 @@ $('previewVR').addEventListener('click',()=>{
 // A browser with a previous autoplay grant can begin before a new gesture.
 if(navigator.getAutoplayPolicy?.('audiocontext')==='allowed')soundtrack.wake();
 if(navigator.xr?.requestSession){
+ navigator.xr.isSessionSupported?.('immersive-vr').then(supported=>{
+  $('questSelectInputs').hidden=!supported;
+ }).catch(()=>{});
  enter.disabled=enterVR.disabled=enterPortal.disabled=false;
  setStatus(lang.value==='es'?'Entrar inicia el recorrido completo con tu entorno real de fondo.':'Enter starts the full experience with your real surroundings in view.');
 }else{
