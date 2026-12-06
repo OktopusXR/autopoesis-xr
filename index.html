@@ -146,11 +146,8 @@ canvas.webgl{touch-action:none}
    <button id="enterPortal" type="button" disabled>Entrar al portal</button>
    <button id="enterVR" type="button" disabled>Entrar en realidad virtual</button>
    <button id="previewBtn" type="button" disabled>EXPERIENCIA 360°</button>
-   <button id="aboutBtn">SOBRE LA OBRA</button>
-   <a id="lab" href="../autopoiesis-menu/">LABORATORIO VR</a>
   </div>
   <p id="status" role="status">Cargando la escena y el acceso a VR…</p>
-  <div id="about" hidden>Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La autopoiesis describe cómo un sistema vivo produce y renueva los componentes que sostienen su propia organización. Aquí la red es una metáfora de esa capacidad. Tu gesto puede adelantar un pulso; la red sigue su propio ritmo.</div>
   <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.55</span></p>
  </div>
 </main>
@@ -237,9 +234,8 @@ function refreshDOM(){
  const guideText=questGuideCopy[lang.value];
  ['questGuideTitle','questStep1','questStep2','questStep3','questStep4','questStep5','questFallback','questExpectTitle','questExpect'].forEach((id,index)=>{$(id).textContent=guideText[index]});
  $('journeyHint').textContent=lang.value==='es'?'La red ya estaba activa antes de tu llegada. Mira alrededor y, si quieres, entra en relación con su red.':'The network was already active before you arrived. Look around and, if you wish, interact with its network.';
- $('tagline').textContent=t().tagline;enter.textContent=t().enter;$('aboutBtn').textContent=t().about;
- $('lab').textContent=t().lab;$('langLabel').textContent=t().language;$('subsLabel').textContent=t().subtitles;
- $('about').textContent=t().aboutText;
+ $('tagline').textContent=t().tagline;enter.textContent=t().enter;
+ $('langLabel').textContent=t().language;$('subsLabel').textContent=t().subtitles;
  const spanish=lang.value==='es';
  $('previewBtn').textContent=spanish?'EXPERIENCIA 360°':'360° EXPERIENCE';
  enterPortal.textContent=spanish?'Entrar al portal':'Enter the portal';
@@ -252,7 +248,6 @@ function refreshDOM(){
  $('soundLabel').textContent=$('previewSound').textContent=lang.value==='es'?'Sonido':'Sound';
  savePrefs();if(menuReady)rebuildMenu();
 }
-$('aboutBtn').addEventListener('click',()=>{$('about').hidden=!$('about').hidden});
 lang.addEventListener('change',refreshDOM);subs.addEventListener('change',refreshDOM);
 refreshDOM();
 const THREE=await import('three');
