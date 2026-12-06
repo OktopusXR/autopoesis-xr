@@ -216,7 +216,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.62</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.63</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -782,7 +782,7 @@ for(let i=0;i<rockPositions.count;i++){
  rockPositions.setXYZ(i,x*variation,y*variation,z*variation);
  const lamination=smooth(y+.30*Math.sin(x*9+z*5),.10,.80);
  const lichen=smooth(Math.sin(x*5.7+z*2.)*Math.cos(y*7.1-z*3.2)+y*.52,.36,.92);
- color.set(0x586574).lerp(new THREE.Color(0x92968f),lamination).lerp(new THREE.Color(0xa3ab63),lichen*.72);
+ color.set(0x414b58).lerp(new THREE.Color(0x798174),lamination).lerp(new THREE.Color(0xa6a545),lichen*.78);
  rockTints.push(color.r,color.g,color.b);
 }
 stoneGeometry.computeVertexNormals();
@@ -1806,7 +1806,7 @@ for(let i=0;i<habitatPodPoints.count;i++){
 habitatPodGeometry.computeVertexNormals();
 const habitatGlow={value:0};
 const habitatPodMaterial=new THREE.ShaderMaterial({
- uniforms:{clock:roomFilamentClock,roomVisual,habitatGlow},
+ uniforms:{clock:roomFilamentClock,roomVisual,habitatGlow,morph:{value:0}},
  transparent:true,depthWrite:false,
  vertexShader:`
   varying vec3 shell,eye,n;
@@ -1817,19 +1817,34 @@ const habitatPodMaterial=new THREE.ShaderMaterial({
    gl_Position=projectionMatrix*v;
   }`,
  fragmentShader:`
-  uniform float clock,roomVisual,habitatGlow;
+  uniform float clock,roomVisual,habitatGlow,morph;
   varying vec3 shell,eye,n;
   void main(){
-   float r=pow(1.-max(0.,dot(normalize(eye),normalize(n))),2.);
-   float vein=exp(-abs(sin(shell.x*12.+shell.y*8.+sin(shell.z*6.-clock*.57)*2.))*8.);
-   vec2 center=shell.xy+vec2(.12*sin(clock*.50),.11*cos(clock*.67));
-   float inner=exp(-dot(center,center)*6.)*(.69+.31*sin(clock*1.4)*sin(clock*1.4));
-   vec3 body=mix(vec3(.12,.23,.48),vec3(.33,.19,.52),.5+.5*sin(shell.z*4.+clock*.22));
-   vec3 light=body+vec3(.38,.53,.95)*r*.65+vec3(.98,.59,.22)*inner*.85+vec3(.63,.51,.86)*vein*.21;
-   gl_FragColor=vec4(light*(.83+roomVisual*.28),habitatGlow*min(.89,.37+.30*r+.24*inner+roomVisual*.12));
+   float t=clock*.62+morph*2.7;
+   float facing=max(0.,dot(normalize(eye),normalize(n)));
+   float rim=pow(1.-facing,2.4);
+   float angle=atan(shell.y,shell.x+.00001);
+   float fold=sin(shell.x*9.+shell.y*7.+1.8*sin(shell.z*5.-t*.66));
+   float seam=exp(-abs(fold)*9.)*(.63+.37*sin(t+shell.z*8.)*sin(t+shell.z*8.));
+   float lace=pow(.5+.5*sin(angle*24.+shell.z*8.+sin(angle*7.+t)*2.1),5.);
+   float wave=.5+.5*sin(t*.96+shell.z*4.);
+   vec2 offset=shell.xy+vec2(.15*sin(t*.67),.11*cos(t*.92));
+   float pupil=exp(-dot(offset,offset)*(5.4+morph*1.85))*(.69+.31*wave);
+   vec3 outer=morph<.5?vec3(.50,.24,.83):morph<1.5?vec3(.14,.38,.96):vec3(.96,.54,.13);
+   vec3 inner=morph<.5?vec3(.69,.56,.96):morph<1.5?vec3(.27,.73,1.):vec3(1.,.33,.065);
+   vec3 membrane=outer*(.12+.16*wave)+outer*rim*(.35+.7*lace);
+   vec3 filaments=mix(outer,vec3(.93,.89,1.),.31)*seam*(.19+.22*rim);
+   vec3 light=membrane+filaments+inner*pupil*.77;
+   float opacity=.19+.41*rim+.24*pupil+.13*seam+.09*roomVisual;
+   gl_FragColor=vec4(light*(.93+.31*roomVisual),habitatGlow*clamp(opacity,0.,.91));
    #include <colorspace_fragment>
   }`
 });
+const habitatPodMaterials=[habitatPodMaterial,...[1,2].map(morph=>{
+ const material=habitatPodMaterial.clone();
+ material.uniforms={clock:roomFilamentClock,roomVisual,habitatGlow,morph:{value:morph}};
+ return material;
+})];
 for(const [index,[x,z,height,bend]] of habitatSites.entries()){
  const floor=terrain(x,z);
  const stem=new THREE.Vector3(x,floor,z);
@@ -1846,7 +1861,7 @@ for(const [index,[x,z,height,bend]] of habitatSites.entries()){
  const offshoot=new THREE.Vector3(x-bend*.31,floor+height*.65,z+.20);
  addHabitatTube([stem.clone().lerp(tip,.34),offshoot],.045,.010,0x5a624b);
  for(const [j,location] of [tip,offshoot].entries()){
-  const pod=new THREE.Mesh(habitatPodGeometry,habitatPodMaterial);
+  const pod=new THREE.Mesh(habitatPodGeometry,habitatPodMaterials[(index+j*2)%habitatPodMaterials.length]);
   pod.position.copy(location).add(new THREE.Vector3(0,j===0?.055:.028,0));
   pod.rotation.set(.30*j,index*.73,bend*(.19+j*.28));
   const size=j===0?.92+index%3*.17:.50;
@@ -1864,7 +1879,7 @@ for(const [index,[x,z,height,bend]] of habitatSites.entries()){
   mossTransform.updateMatrix();
   const slot=index*18+j;
   moss.setMatrixAt(slot,mossTransform.matrix);
-  moss.setColorAt(slot,mossTint.setHex([0x58653d,0x758451,0x9a9b5a][j%3]));
+  moss.setColorAt(slot,mossTint.setHex([0x4d5b32,0x728140,0x9c963f][j%3]));
  }
 }
 const habitatGeometry=new THREE.BufferGeometry();
@@ -3388,7 +3403,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.62', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.63', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
