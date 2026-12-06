@@ -151,7 +151,7 @@ canvas.webgl{touch-action:none}
   </div>
   <p id="status" role="status">Cargando la escena y el acceso a VR…</p>
   <div id="about" hidden>Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La autopoiesis describe cómo un sistema vivo produce y renueva los componentes que sostienen su propia organización. Aquí la red es una metáfora de esa capacidad. Tu gesto puede adelantar un pulso; la red sigue su propio ritmo.</div>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.54</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.55</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -313,6 +313,17 @@ class CosmoSound {
    return seed/2147483648-1;
   };
   let air=0;
+  this.myceliumChime=this.sample(2.25,t=>{
+   let sum=0;
+   for(const [index,frequency] of [196,293.66,392,587.33].entries()){
+    const age=t-index*.16;
+    if(age<=0)continue;
+    const envelope=(1-Math.exp(-12*age))*Math.exp(-2.4*age);
+    const phase=2*Math.PI*frequency*age;
+    sum+=envelope*(Math.sin(phase)+.16*Math.sin(phase*2.003))/(4+index);
+   }
+   return sum*Math.min(1,(2.25-t)*8);
+  });
   this.meteorRush=this.sample(1.25,t=>{
    air=.79*air+.21*noise();
    const envelope=Math.sin(Math.PI*t/1.25)**2;
@@ -1601,6 +1612,127 @@ const interactionNodes=[[-.14,-.34,-1.48],[1.36,-.38,-1.16],[.90,-.45,1.46]].map
  forest.add(node);
  return node;
 });
+const myceliumUniforms={wave:{value:0},remaining:{value:0},roomVisual};
+const myceliumBranches=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.ShaderMaterial({
+ uniforms:myceliumUniforms,transparent:true,depthWrite:false,side:THREE.DoubleSide,
+ vertexShader:`
+  attribute float travel; varying float path;
+  void main(){path=travel;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+ `,
+ fragmentShader:`
+  uniform float wave,remaining,roomVisual; varying float path;
+  void main(){
+   float passed=smoothstep(-.15,.12,wave-path);
+   float head=exp(-pow((wave-path)*4.,2.));
+   float echo=exp(-pow((wave-path-.68)*3.2,2.));
+   vec3 color=mix(vec3(.32,.20,.64),vec3(.71,1.,.92),clamp(head+echo*.44,0.,1.));
+   gl_FragColor=vec4(color,passed*remaining*(.12+.55*head+.19*echo+roomVisual*.10));
+   #include <colorspace_fragment>
+  }
+ `
+}));
+const myceliumSparks=new THREE.Points(new THREE.BufferGeometry(),new THREE.ShaderMaterial({
+ uniforms:myceliumUniforms,transparent:true,depthWrite:false,
+ vertexShader:`
+  attribute float travel;uniform float wave,roomVisual;varying float spark;
+  void main(){
+   vec4 view=modelViewMatrix*vec4(position,1.);
+   spark=exp(-pow((wave-travel)*5.,2.));
+   gl_Position=projectionMatrix*view;
+   gl_PointSize=clamp((17.+roomVisual*7.)/max(1.,-view.z),2.,8.);
+  }
+ `,
+ fragmentShader:`
+  uniform float remaining;varying float spark;
+  void main(){
+   float soft=1.-smoothstep(.10,.49,length(gl_PointCoord-.5));
+   gl_FragColor=vec4(.84,1.,.96,soft*spark*remaining);
+   #include <colorspace_fragment>
+  }
+ `
+}));
+myceliumBranches.visible=myceliumSparks.visible=false;
+forest.add(myceliumBranches,myceliumSparks);
+const myceliumGeometryCache=new Map();
+const myceliumSoundFrom=new THREE.Vector3(),myceliumSoundTo=new THREE.Vector3();
+function prepareMycelium(source){
+ if(myceliumGeometryCache.has(source))return myceliumGeometryCache.get(source);
+ const start=source.position;
+ const destinations=[...interactionNodes.filter(node=>node!==source).map(node=>node.position),
+  ...nodes.slice().sort((a,b)=>a.distanceToSquared(start)-b.distanceToSquared(start)).slice(0,3)];
+ const positions=[],travel=[],indices=[],sparks=[],sparkTravel=[];
+ let reach=0;
+ function branch(from,to,offset,width,bend){
+  const a=from.clone().lerp(to,.35),b=from.clone().lerp(to,.72);
+  a.y+=bend;b.y+=bend*.53;
+  a.x+=bend*.55;b.z-=bend*.65;
+  const path=new THREE.CatmullRomCurve3([from,a,b,to]);
+  const samples=24,sides=5;
+  const frame=path.computeFrenetFrames(samples,false);
+  const length=path.getLength(),base=positions.length/3;
+  for(let i=0;i<=samples;i++){
+   const u=i/samples,p=path.getPointAt(u);
+   const along=offset+u*length;
+   const radius=width*(.28+.72*(1-u));
+   for(let j=0;j<sides;j++){
+    const angle=j*2*Math.PI/sides;
+    const vertex=p.clone().addScaledVector(frame.normals[i],Math.cos(angle)*radius)
+     .addScaledVector(frame.binormals[i],Math.sin(angle)*radius);
+    positions.push(...vertex.toArray());
+    travel.push(along);
+    if(i<samples){
+     const c=base+i*sides+j,d=base+i*sides+(j+1)%sides;
+     indices.push(c,d,c+sides,d,d+sides,c+sides);
+    }
+   }
+   if(i>0&&i%2===0){
+    const point=p.clone().addScaledVector(frame.normals[i],.017+.016*Math.sin(i*1.83));
+    sparks.push(...point.toArray());
+    sparkTravel.push(along);
+   }
+  }
+  reach=Math.max(reach,offset+length);
+  return {path,length};
+ }
+ destinations.forEach((destination,index)=>{
+  const main=branch(start,destination,0,.020,.23+(index%3)*.072);
+  for(const [j,u] of [.38,.66].entries()){
+   const root=main.path.getPointAt(u);
+   const direction=(index+j)%2?1:-1;
+   const tip=root.clone().add(new THREE.Vector3(direction*(.30+j*.17),.15+j*.14,.21-direction*.28));
+   branch(root,tip,main.length*u,.011,.09);
+  }
+ });
+ const tubes=new THREE.BufferGeometry(),dots=new THREE.BufferGeometry();
+ tubes.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+ tubes.setAttribute('travel',new THREE.Float32BufferAttribute(travel,1));
+ tubes.setIndex(indices);
+ dots.setAttribute('position',new THREE.Float32BufferAttribute(sparks,3));
+ dots.setAttribute('travel',new THREE.Float32BufferAttribute(sparkTravel,1));
+ const result={tubes,dots,reach,soundDestination:destinations[0]};
+ myceliumGeometryCache.set(source,result);
+ return result;
+}
+let activeMycelium=null;
+function startMycelium(node,now){
+ activeMycelium=prepareMycelium(node);
+ myceliumBranches.geometry=activeMycelium.tubes;
+ myceliumSparks.geometry=activeMycelium.dots;
+ if(soundtrack.enabled&&soundtrack.ctx?.state==='running'){
+  forest.localToWorld(myceliumSoundFrom.copy(node.position));
+  forest.localToWorld(myceliumSoundTo.copy(activeMycelium.soundDestination));
+  const narrated=narrationCue(false,'fungi',(now-encounterStart)/1000,hasReturned);
+  soundtrack.play(soundtrack.myceliumChime,narrated?.14:.30,1,0,0,[myceliumSoundFrom,myceliumSoundTo]);
+ }
+}
+function updateMycelium(now,show){
+ const age=firstWeaveAt===null?Infinity:(now-firstWeaveAt)/1000;
+ const visible=Boolean(show&&activeMycelium&&age>=0&&age<5);
+ myceliumBranches.visible=myceliumSparks.visible=visible;
+ if(!visible)return;
+ myceliumUniforms.wave.value=age*(activeMycelium.reach+.8)/3.4;
+ myceliumUniforms.remaining.value=1-smooth(age,3.4,5);
+}
 const mrTarget=new THREE.Mesh(nodeShape,new THREE.MeshBasicMaterial({color:0xbafcf0,transparent:true,opacity:.9}));
 mrTarget.visible=false;scene.add(mrTarget);
 // Each colony renews in a different phase, without listening for input.
@@ -2358,9 +2490,11 @@ function selectAction(action,target){
  if(action==='weave'&&mode==='fungi'&&!portalOffered&&target){
   const node=target.userData.node||target;
   node.userData.woven=true;
+  const firstConnection=firstWeaveAt===null;
   firstWeaveAt??=now;
+  if(firstConnection)startMycelium(node,now);
   node.getWorldPosition(actionPosition);
-  triggerBloom(actionPosition);
+  triggerBloom(actionPosition,firstConnection?'mycelium':'weave');
  }
  if(action==='seed'&&mixedReality){
   actionPosition.copy(pointerOrigin).addScaledVector(pointerDirection,1.37);
@@ -2857,7 +2991,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.54', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.55', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -2908,6 +3042,7 @@ renderer.setAnimationLoop((now,frame)=>{
  }
  updateSkyEncounter(!mixedReality&&nowPhase==='fungi',(isVR?storyTime:previewElapsed)-fungiStart,time);
  animateBloom(now);
+ updateMycelium(now,isVR&&!mixedReality&&mode==='fungi'&&!portalOffered);
  menuRoot.visible=isVR&&menuPlaced;
  if(!isVR){instructionPanel.visible=false;instructionKey='';focusDot.visible=false;watchBeam.visible=false;firstWeaveLabel.visible=false;guideThread.visible=false;}
  if(isVR){
