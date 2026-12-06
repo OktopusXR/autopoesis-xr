@@ -151,7 +151,7 @@ canvas.webgl{touch-action:none}
   </div>
   <p id="status" role="status">Cargando la escena y el acceso a VR…</p>
   <div id="about" hidden>Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La autopoiesis describe cómo un sistema vivo produce y renueva los componentes que sostienen su propia organización. Aquí la red es una metáfora de esa capacidad. Tu gesto puede adelantar un pulso; la red sigue su propio ritmo.</div>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.51</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.52</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -186,6 +186,7 @@ const obsidianDuration=60;
 const fungiDuration=104;
 const fungiStart=encounterDuration+obsidianDuration;
 const closingStart=fungiStart+fungiDuration;
+const portalGateTime=closingStart-2.8;
 const closingDuration=19.5;
 let closingMenuReady=false,closingModeRequest=null;
 let roomLightProbe=null,roomLightEstimate=null,roomContrast=1;
@@ -1895,7 +1896,7 @@ function fireFromRay(hit){
 function rayHit(){
  menuRoot.updateMatrixWorld(true);
  raycaster.set(pointerOrigin,pointerDirection);
- const targets=mixedReality?menuButtons:mode==='fungi'?[...menuButtons,...interactionNodes,...(firstWeaveLabel.visible?[firstWeaveLabel]:[])]:menuButtons;
+ const targets=!mixedReality&&mode==='fungi'&&!portalOffered?[...menuButtons,...interactionNodes,...(firstWeaveLabel.visible?[firstWeaveLabel]:[])]:menuButtons;
  return raycaster.intersectObjects(targets,false)[0];
 }
 function acceptXRSource(source){
@@ -2155,6 +2156,42 @@ function updateLeftWatch(frame,reference,sources){
   if(lastSelection!==previousSelection)pulseController(left,.20,45);
  }
 }
+function addPortalInvitation(){
+ const lens=new THREE.Mesh(new THREE.CircleGeometry(.31,64),new THREE.ShaderMaterial({
+  uniforms:{clock:{value:0},focus:{value:0}},depthWrite:false,side:THREE.DoubleSide,
+  vertexShader:`
+   varying vec2 coords;
+   void main(){
+    coords=uv*2.-1.;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   }`,
+  fragmentShader:`
+   uniform float clock,focus;varying vec2 coords;
+   void main(){
+    float r=length(coords);
+    float angle=atan(coords.y,coords.x);
+    float arc=.5+.5*cos(angle*4.-clock*2.8);
+    float rim=exp(-abs(r-.87)*29.);
+    float sweep=exp(-abs(coords.y+coords.x*.5-sin(clock*.8)*.46)*9.);
+    vec3 glass=mix(vec3(.025,.04,.065),vec3(.12,.27,.27),.22+.65*sweep);
+    vec3 light=vec3(.31,.86,.72)*(rim*(.55+.35*arc)+sweep*.25+focus*.20);
+    gl_FragColor=vec4(glass+light,1.);
+    #include <colorspace_fragment>
+   }`
+ }));
+ lens.position.set(0,.19,.025);
+ lens.userData.action='openPortal';
+ lens.renderOrder=8;
+ const halo=new THREE.Mesh(new THREE.RingGeometry(.322,.36,64),new THREE.MeshBasicMaterial({
+  color:0x91f3d9,transparent:true,opacity:.32,side:THREE.DoubleSide,depthWrite:false
+ }));
+ halo.position.z=-.006;
+ lens.add(halo);
+ lens.userData.halo=halo;
+ menuRoot.add(lens);
+ menuButtons.push(lens);
+ addButton('openPortal',lang.value==='es'?'Entrar al portal  →':'Enter the portal  →',0,-.23,.67,.13);
+}
 function rebuildMenu(){
  clearMenu();
  const p=t();
@@ -2178,7 +2215,7 @@ function rebuildMenu(){
    addWristMinerals();
    return;
   }
-  if(mode==='fungi'&&portalOffered&&!hasReturned)addButton('openPortal',lang.value==='es'?'Abrir portal a tu espacio':'Open a portal to your room',.81,-.46,.67,.15);
+  if(mode==='fungi'&&portalOffered&&!hasReturned)addPortalInvitation();
   if(mode==='end'){
    const es=lang.value==='es';
    addButton('closingMR',es?'Realidad mixta':'Mixed reality',-.40,-.27,.72,.16);
@@ -2191,17 +2228,17 @@ function openPortal(now){
  portalOpenedAt=now;
  mixedReality=true;
  mrSeeded=false;
- scene.background=null;
+ scene.background=portalCapable?null:originalBackground;
  forest.visible=false;
  const point=new THREE.Vector3();
  menuRoot.getWorldPosition(point);
- point.y-=.54;
+ point.y+=.16;
  triggerBloom(point,'portal');
 }
 function closePortal(now){
  if(portalOpenedAt===null)return;
  stopPortalVoice();
- encounterStart+=now-portalOpenedAt;
+ encounterStart=now-portalGateTime*1000;
  hasReturned=true;
  portalOpenedAt=null;
  mixedReality=false;
@@ -2240,7 +2277,7 @@ function selectAction(action,target){
   else session?.end().catch(console.warn);
   return;
  }
- if(action==='weave'&&mode==='fungi'&&target){
+ if(action==='weave'&&mode==='fungi'&&!portalOffered&&target){
   const node=target.userData.node||target;
   node.userData.woven=true;
   firstWeaveAt??=now;
@@ -2293,12 +2330,12 @@ subtitlePanel.visible=false;
 scene.add(subtitlePanel);
 const subtitlePosition=new THREE.Vector3(),subtitleOrientation=new THREE.Quaternion();
 let subtitlePhrase='';
-function paintSubtitle(phrase){
+function paintSubtitle(phrase,closing=false){
  const ctx=subtitleContext;
  ctx.clearRect(0,0,1024,190);
  let lines,fontSize=57;
  do{
-  ctx.font='600 '+fontSize+'px system-ui, sans-serif';
+  ctx.font=(closing?'700 ':'600 ')+fontSize+'px "DM Sans",system-ui,sans-serif';
   lines=[''];
   for(const word of phrase.split(' ')){
    const last=lines.length-1;
@@ -2312,12 +2349,20 @@ function paintSubtitle(phrase){
  const lineHeight=Math.min(fontSize+9,146/lines.length);
  const w=Math.ceil(Math.max(...lines.map(line=>ctx.measureText(line).width)))+86;
  const h=Math.max(96,lines.length*lineHeight+27);
- ctx.fillStyle='rgba(16, 12, 28, 0.92)';
+ ctx.fillStyle=closing?'rgba(8, 24, 28, .96)':'rgba(16, 12, 28, 0.92)';
  ctx.beginPath();
  if(typeof ctx.roundRect==='function')ctx.roundRect((1024-w)/2,(190-h)/2,w,h,23);
  else ctx.rect((1024-w)/2,(190-h)/2,w,h);
  ctx.fill();
- ctx.fillStyle='#fffaf4';ctx.textAlign='center';ctx.textBaseline='middle';
+ if(closing){
+  const left=(1024-w)/2,right=1024-left,top=(190-h)/2,bottom=190-top;
+  ctx.strokeStyle='#8ee5d4';ctx.lineWidth=4;
+  ctx.beginPath();
+  ctx.moveTo(left+8,top+35);ctx.lineTo(left+8,top+8);ctx.lineTo(left+35,top+8);
+  ctx.moveTo(right-35,bottom-8);ctx.lineTo(right-8,bottom-8);ctx.lineTo(right-8,bottom-35);
+  ctx.stroke();
+ }
+ ctx.fillStyle=closing?'#d1fff1':'#fffaf4';ctx.textAlign='center';ctx.textBaseline='middle';
  lines.forEach((line,index)=>ctx.fillText(line,512,97+(index-(lines.length-1)/2)*lineHeight));
  subtitleTexture.needsUpdate=true;
 }
@@ -2503,7 +2548,7 @@ function updateSubtitles(viewer,elapsed){
  subtitlePanel.visible=Boolean(phrase);
  if(!phrase)return;
  if(phrase!==subtitlePhrase){
-  paintSubtitle(phrase);
+  paintSubtitle(phrase,!mixedReality&&authoredCue===closingReflection[1]);
   subtitlePhrase=phrase;
  }
  if(mixedReality&&mirrorRoot.visible){
@@ -2527,7 +2572,7 @@ const guideInstructions={
  choose:['Elige un cristal','Choose a crystal','◇'],
  enter:['Entra a la red','Enter the network','→'],
  node:['Enciende el nodo con el aro','Light up the ringed node','◎'],
- portal:['Abre el portal si quieres','Open the portal if you like','→'],
+ portal:['Entra al portal','Enter the portal','→'],
  exitPortal:['Para salir del portal','To leave the portal','→'],
  closingMode:['Elige cómo volver a entrar','Choose how to enter again','→']
 };
@@ -2633,7 +2678,7 @@ function updateInstruction(viewer,now,storyTime,portalElapsed,sources){
   if(key!==instructionKey){
    instructionStart=now;
    pulseController(controller,.13,35);
-   if(soundtrack.enabled&&soundtrack.ctx?.state==='running'){
+   if(key!=='portal'&&soundtrack.enabled&&soundtrack.ctx?.state==='running'){
     soundtrack.play(soundtrack.pluck,.054,1.16,-1);
     soundtrack.play(soundtrack.pluck,.034,1.47,-1,.16);
    }
@@ -2654,7 +2699,7 @@ function updateInstruction(viewer,now,storyTime,portalElapsed,sources){
   const {position,orientation}=viewer.transform;
   instructionEye.set(position.x,position.y,position.z);
   instructionRotation.set(orientation.x,orientation.y,orientation.z,orientation.w);
-  instructionOffset.set(mode==='obsidian'?.44:0,-.18,-1.58).applyQuaternion(instructionRotation);
+  instructionOffset.set(mode==='obsidian'?.44:0,key==='portal'?-.50:-.18,-1.58).applyQuaternion(instructionRotation);
   instructionPanel.position.copy(instructionEye).add(instructionOffset);
   instructionPanel.quaternion.copy(instructionRotation);
   instructionPanel.scale.setScalar(pulse);
@@ -2723,7 +2768,8 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterStart=now;
   }
  }
- const storyTime=mode==='menu'?0:Math.max(0,((portalOpenedAt??now)-encounterStart)/1000);
+ const elapsedStory=mode==='menu'?0:Math.max(0,((portalOpenedAt??now)-encounterStart)/1000);
+ const storyTime=hasReturned?elapsedStory:Math.min(elapsedStory,portalGateTime);
  const encounterTime=Math.min(encounterDuration,storyTime);
  if(mode==='encounter' && !encounterMeasured && frameInterval>0){
   if(encounterTime<encounterDuration){
@@ -2732,14 +2778,14 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.51', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.52', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
   }
  }
  const isVR=renderer.xr.isPresenting;
- const passthrough=isVR&&(portalCapable||mixedReality);
+ const passthrough=isVR&&(portalCapable||(mixedReality&&portalOpenedAt===null));
  roomLightEstimate=passthrough&&roomLightProbe?frame?.getLightEstimate?.(roomLightProbe):null;
  const ambient=roomLightEstimate?.sphericalHarmonicsCoefficients;
  const direct=roomLightEstimate?.primaryLightIntensity;
@@ -2756,10 +2802,6 @@ renderer.setAnimationLoop((now,frame)=>{
   const next=storyPhase(storyTime);
   if(next!==mode){mode=next;rebuildMenu();}
  }
- if(isVR&&!mixedReality&&mode==='fungi'&&portalCapable&&!portalOffered&&storyTime-fungiStart>=62){
-  portalOffered=true;
-  rebuildMenu();
- }
  const nowPhase=isVR?mode:previewPhase;
  forest.visible=!mixedReality;
  if(!mixedReality){
@@ -2768,7 +2810,7 @@ renderer.setAnimationLoop((now,frame)=>{
   renewColonies(time,nowPhase,elapsed);
  }
  for(const [i,node] of interactionNodes.entries()){
-  node.visible=isVR&&!mixedReality&&mode==='fungi';
+  node.visible=isVR&&!mixedReality&&mode==='fungi'&&!portalOffered;
   if(node.visible){
    node.rotation.y=time*.59+i;
    const woven=node.userData.woven;
@@ -2806,6 +2848,15 @@ renderer.setAnimationLoop((now,frame)=>{
     encounterMeasured=false;
     frameIntervals.length=0;
     rebuildMenu();
+  }
+  if(viewer&&!mixedReality&&mode==='fungi'&&!portalOffered&&!hasReturned&&storyTime>=portalGateTime){
+   portalOffered=true;
+   positionMenuAnchor(viewer,.02);
+   rebuildMenu();
+   if(soundtrack.enabled&&soundtrack.ctx?.state==='running'){
+    soundtrack.play(soundtrack.tone,.14,1.18,-1);
+    soundtrack.play(soundtrack.pluck,.12,1.42,-1,.20);
+   }
   }
   firstWeaveLabel.visible=!mixedReality&&mode==='fungi'&&firstWeaveAt===null&&storyTime-fungiStart<34&&Boolean(viewer);
   guideThread.visible=firstWeaveLabel.visible;
@@ -2872,9 +2923,18 @@ renderer.setAnimationLoop((now,frame)=>{
   if(focusDot.visible){
    focusDot.position.copy(pointedHit.point);
   }
-  for (const button of menuButtons) {
-   const lighting=button===pointedHit?.object?1.28:1;
-   button.material.color.setScalar(THREE.MathUtils.damp(button.material.color.r,lighting,14,dt));
+  for(const button of menuButtons){
+   const targeted=button===pointedHit?.object;
+   const halo=button.userData.halo;
+   if(halo){
+    const uniforms=button.material.uniforms;
+    uniforms.clock.value=time;
+    uniforms.focus.value=THREE.MathUtils.damp(uniforms.focus.value,targeted?1:0,9,dt);
+    halo.material.opacity=.28+.12*Math.sin(time*2.4)+.36*uniforms.focus.value;
+   }else{
+    const lighting=targeted?1.28:1;
+    button.material.color.setScalar(THREE.MathUtils.damp(button.material.color.r,lighting,14,dt));
+   }
   }
   pinchHeld=anyPinching;
   const portalElapsed=mixedReality&&mirrorPlaced?updatePortalVoice(time):0;
