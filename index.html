@@ -212,14 +212,14 @@ canvas.webgl{touch-action:none}
     <nav aria-label="Enlaces del autor" id="authorLinks" class="author-links">
      <a href="https://oktopus.tv/" id="authorWebsite">Sitio web</a>
      <a href="https://www.instagram.com/oktopus.art/">Instagram</a>
-     <a href="https://www.youtube.com/watch?v=PlaUGB17ad8" id="authorVideo">YouTube · Entrevista</a>
+     <a href="https://www.youtube.com/@Oktopus_Art_Studio" id="authorVideo">YouTube · Oktopus Art Studio</a>
      <a href="https://cl.linkedin.com/in/oktopus">LinkedIn</a>
      <a href="https://open.spotify.com/artist/0tW2IBA6TYIzpQ65re85Y8">Spotify</a>
      <a href="https://music.apple.com/cl/artist/oktopus-art-studio/6814649547">Apple Music</a>
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.72</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.73</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -314,7 +314,7 @@ function refreshDOM(){
   aboutTech:['Tecno creatividad','Techno-creativity'],
   aboutTechText:['La obra funciona en Meta Quest Browser mediante WebXR y Three.js. Combina realidad virtual, realidad mixta con el entorno visible, seguimiento de manos, mandos con vibración compatible, sonido espacial y narración bilingüe.','The work runs in Meta Quest Browser with WebXR and Three.js. It combines virtual reality, mixed reality with passthrough, hand tracking, compatible controller haptics, spatial sound and bilingual narration.'],
   authorWebsite:['Sitio web','Website'],
-  authorVideo:['YouTube · Entrevista','YouTube · Interview']
+  authorVideo:['YouTube · Oktopus Art Studio','YouTube · Oktopus Art Studio']
  };
  const aboutLanguage=lang.value==='es'?0:1;
  for(const [id,labels] of Object.entries(aboutCopy))$(id).textContent=labels[aboutLanguage];
@@ -3299,7 +3299,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.72', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.73', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
