@@ -219,7 +219,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.82</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.83</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -1551,48 +1551,110 @@ const fingers=[
 const jointNames=['wrist',...fingers.flat()];
 const handLinks=fingers.flatMap(finger=>finger.map((joint,i)=>[i===0?'wrist':finger[i-1],joint]));
 const handOrb=new THREE.SphereGeometry(1,8,6),jointTransform=new THREE.Object3D();
+const handVeinGeometry=new THREE.CylinderGeometry(1,1,1,5,1,true);
+const handAxis=new THREE.Vector3(0,1,0),handSpan=new THREE.Vector3();
+const handTranslation=new THREE.Vector3(),handRotation=new THREE.Quaternion();
+const handWhite=new THREE.Color(0xf1ffff);
+const handJointIndex=new Map(jointNames.map((name,i)=>[name,i]));
+const handLinksByIndex=handLinks.map(([a,b])=>[handJointIndex.get(a),handJointIndex.get(b)]);
+const handSegmentLengths=[
+ [.027,.025,.020,.018],
+ [.052,.033,.021,.016,.013],
+ [.055,.036,.023,.019,.015],
+ [.051,.032,.021,.017,.013],
+ [.042,.026,.018,.014,.011]
+];
+const handFingerX=[.034,.027,.008,-.013,-.033];
 function makeLivingHand(){
- const joints=new THREE.InstancedMesh(handOrb,new THREE.MeshBasicMaterial({color:0xbdf9e9,transparent:true,opacity:.65,depthWrite:false}),jointNames.length);
- const lines=new THREE.BufferGeometry();
- const vertices=new THREE.Float32BufferAttribute(new Float32Array(handLinks.length*6),3);
- lines.setAttribute('position',vertices);
- const veins=new THREE.LineSegments(lines,new THREE.LineBasicMaterial({color:0x9eeadf,transparent:true,opacity:.66,depthWrite:false}));
+ const material=()=>new THREE.MeshBasicMaterial({
+  color:0xbdf9e9,transparent:true,opacity:.83,depthTest:false,depthWrite:false,toneMapped:false
+ });
+ const joints=new THREE.InstancedMesh(handOrb,material(),jointNames.length);
+ const veins=new THREE.InstancedMesh(handVeinGeometry,material(),handLinks.length);
  joints.frustumCulled=veins.frustumCulled=false;
  const root=new THREE.Group();
  root.add(joints,veins);root.visible=false;scene.add(root);
- return {root,joints,veins,lines,vertices};
+ return {root,joints,veins,lastPose:-Infinity,points:jointNames.map(()=>new THREE.Vector3()),
+  radii:new Float32Array(jointNames.length),seen:new Float64Array(jointNames.length).fill(-Infinity),valid:new Uint8Array(jointNames.length)};
 }
 const livingHands={left:makeLivingHand(),right:makeLivingHand()};
-function drawLivingHands(frame,reference,sources){
+function controllerHandPose(visual,source,pose,side,now){
+ const {position,orientation}=pose.transform;
+ handTranslation.set(position.x,position.y,position.z);
+ handRotation.set(orientation.x,orientation.y,orientation.z,orientation.w);
+ const buttons=source.gamepad?.buttons;
+ const readButton=i=>THREE.MathUtils.clamp(buttons?.[i]?.value??Number(buttons?.[i]?.pressed??false),0,1);
+ const trigger=readButton(0),grip=readButton(1),sign=side==='right'?-1:1;
+ function put(i,x,y,z,r){
+  visual.points[i].set(x*sign,y,z).applyQuaternion(handRotation).add(handTranslation);
+  visual.radii[i]=r;visual.seen[i]=now;
+ }
+ put(0,0,-.015,.043,.011);
+ let i=1;
+ for(let finger=0;finger<5;finger++){
+  const curl=finger===0?.45:finger===1?.17+.82*trigger:.77+.45*grip;
+  let x=handFingerX[finger],y=.020,z=.033;
+  for(let j=0;j<handSegmentLengths[finger].length;j++){
+   const length=handSegmentLengths[finger][j];
+   const angle=j===0?0:curl*(.52+j*.40);
+   z-=Math.cos(angle)*length;y-=Math.sin(angle)*length;
+   if(finger===0){x+=j===0?.003:-.004;y-=.004;}
+   put(i++,x,y,z,j===0?.007:.005);
+  }
+ }
+}
+function drawLivingHands(frame,reference,sources,now=performance.now()){
  for(const [side,visual] of Object.entries(livingHands)){
-  const hand=frame&&reference&&sources.find(source=>source.handedness===side&&source.hand)?.hand;
-  visual.root.visible=Boolean(hand);
-  if(!hand)continue;
-  visual.joints.material.color.setHex(minerals[mineralIndex].light);
-  visual.veins.material.color.setHex(minerals[mineralIndex].light);
-  const poses=new Map();
+  const tracked=frame&&reference&&sources.find(source=>source.handedness===side&&source.hand);
+  const controller=frame&&reference&&sources.find(source=>source.handedness===side&&!source.hand&&source.gripSpace);
+  let fresh=0;
+  if(tracked){
+   for(let i=0;i<jointNames.length;i++){
+    const space=tracked.hand.get(jointNames[i]),pose=space&&frame.getJointPose(space,reference);
+    if(!pose)continue;
+    const p=pose.transform.position;
+    visual.points[i].set(p.x,p.y,p.z);
+    visual.radii[i]=THREE.MathUtils.clamp((pose.radius||.008)*.84,.005,.017);
+    visual.seen[i]=now;fresh++;
+   }
+  }
+  if(!fresh&&controller&&frame&&reference){
+   const grip=frame.getPose(controller.gripSpace,reference);
+   if(grip){controllerHandPose(visual,controller,grip,side,now);fresh=jointNames.length;}
+  }
+  // Bridge brief dropout without leaving a frozen hand behind when tracking is lost.
+  if(fresh)visual.lastPose=now;
+  const fade=1-smooth(now-visual.lastPose,45,125);
+  visual.root.visible=fade>.005;
+  if(!visual.root.visible){visual.valid.fill(0);continue;}
+  for(let i=0;i<jointNames.length;i++)visual.valid[i]=now-visual.seen[i]<125?1:0;
+  visual.joints.material.color.setHex(minerals[mineralIndex].light).lerp(handWhite,.31);
+  visual.veins.material.color.copy(visual.joints.material.color);
+  visual.joints.material.opacity=.84*fade;
+  visual.veins.material.opacity=.77*fade;
+  visual.joints.renderOrder=mode==='end'?10.4:6.4;
+  visual.veins.renderOrder=visual.joints.renderOrder-.1;
   let count=0;
-  for(const name of jointNames){
-   const space=hand.get(name),pose=space&&frame.getJointPose(space,reference);
-   if(!pose)continue;
-   const p=pose.transform.position;
-   poses.set(name,p);
-   jointTransform.position.set(p.x,p.y,p.z);
-   jointTransform.scale.setScalar(Math.max(.004,Math.min(.021,(pose.radius||.008)*.81)));
-   jointTransform.updateMatrix();
+  for(let i=0;i<jointNames.length;i++){
+   if(!visual.valid[i])continue;
+   jointTransform.position.copy(visual.points[i]);jointTransform.quaternion.identity();
+   jointTransform.scale.setScalar(visual.radii[i]);jointTransform.updateMatrix();
    visual.joints.setMatrixAt(count++,jointTransform.matrix);
   }
-  visual.joints.count=count;
-  visual.joints.instanceMatrix.needsUpdate=true;
-  let write=0;
-  for(const [a,b] of handLinks){
-   const start=poses.get(a),end=poses.get(b);
-   if(!start||!end)continue;
-   visual.vertices.setXYZ(write++,start.x,start.y,start.z);
-   visual.vertices.setXYZ(write++,end.x,end.y,end.z);
+  visual.joints.count=count;visual.joints.instanceMatrix.needsUpdate=true;
+  let veins=0;
+  for(const [a,b] of handLinksByIndex){
+   if(!visual.valid[a]||!visual.valid[b])continue;
+   const start=visual.points[a],end=visual.points[b];
+   handSpan.subVectors(end,start);
+   const length=handSpan.length();
+   if(length<.001||length>.22)continue;
+   jointTransform.position.copy(start).lerp(end,.5);
+   jointTransform.quaternion.setFromUnitVectors(handAxis,handSpan.multiplyScalar(1/length));
+   jointTransform.scale.set(.0035,length,.0035);jointTransform.updateMatrix();
+   visual.veins.setMatrixAt(veins++,jointTransform.matrix);
   }
-  visual.vertices.needsUpdate=true;
-  visual.lines.setDrawRange(0,write);
+  visual.veins.count=veins;visual.veins.instanceMatrix.needsUpdate=true;
  }
 }
 
@@ -3584,7 +3646,9 @@ renderer.xr.addEventListener('sessionend',()=>{
  activeBloom.visible=false;bloomStarted=-Infinity;
  subtitlePanel.visible=false;instructionPanel.visible=false;instructionKey='';
  obsidianHalo.visible=false;wristBracelet.visible=false;
- for(const hand of Object.values(livingHands))hand.root.visible=false;
+ for(const hand of Object.values(livingHands)){
+  hand.root.visible=false;hand.lastPose=-Infinity;hand.valid.fill(0);hand.seen.fill(-Infinity);
+ }
  session=null;menuReady=false;menuPlaced=false;pinchingSources.clear();landing.hidden=false;enter.disabled=enterVR.disabled=enterPortal.disabled=false;mode='menu';
  if(restartMixed){
   if(navigator.userActivation?.isActive){
@@ -3630,7 +3694,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.82', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.83', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -3720,7 +3784,7 @@ renderer.setAnimationLoop((now,frame)=>{
   guideThread.visible=firstWeaveLabel.visible;
   guideThread.material.opacity=.42+.21*Math.sin(time*5.2);
   if(firstWeaveLabel.visible){const eye=viewer.transform.position;firstWeaveLabel.lookAt(weaveLook.set(eye.x,eye.y,eye.z));}
-  drawLivingHands(frame,reference,sources);
+  drawLivingHands(frame,reference,sources,now);
   animateMirror(viewer,frame,reference,sources,time,dt);
   const left=sources.find(source=>source.handedness==='left'&&(source.hand||source.gripSpace));
   wristBracelet.visible=false;
