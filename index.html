@@ -216,7 +216,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.61</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.62</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -1755,6 +1755,136 @@ const interactionNodes=[[-.14,-.34,-1.48],[1.36,-.38,-1.16],[.90,-.45,1.46]].map
  forest.add(node);
  return node;
 });
+// Rooted colonies extend the scene from the near ground into the surrounding volume.
+const rhizomeHabitat=new THREE.Group();
+rhizomeHabitat.visible=false;
+forest.add(rhizomeHabitat);
+const habitatSites=[
+ [-1.48,-2.35,1.10,1], [1.88,-2.84,1.42,-1], [-2.49,-3.89,1.93,1],
+ [2.84,-4.39,.82,-1], [-2.38,-.26,.79,-1], [2.46,1.14,1.18,1], [.38,-5.38,1.58,-1]
+];
+const habitatVertices=[],habitatIndices=[],habitatColors=[],habitatPods=[];
+function addHabitatTube(points,baseWidth,tipWidth,tint){
+ const curve=new THREE.CatmullRomCurve3(points);
+ const longitudinal=22,sides=7,base=habitatVertices.length/3;
+ const frame=curve.computeFrenetFrames(longitudinal,false);
+ const center=new THREE.Vector3(),point=new THREE.Vector3();
+ const pigment=new THREE.Color(tint),mossColor=new THREE.Color(0x829052);
+ const shade=new THREE.Color();
+ for(let i=0;i<=longitudinal;i++){
+  const t=i/longitudinal;
+  curve.getPointAt(t,center);
+  for(let side=0;side<sides;side++){
+   const angle=side*2*Math.PI/sides;
+   const grain=.5+.5*Math.sin(t*47.+side*2.31+points[0].x*7.);
+   const radius=THREE.MathUtils.lerp(baseWidth,tipWidth,t)*(.80+.32*grain);
+   point.copy(center).addScaledVector(frame.normals[i],Math.cos(angle)*radius)
+    .addScaledVector(frame.binormals[i],Math.sin(angle)*radius);
+   habitatVertices.push(point.x,point.y,point.z);
+   shade.copy(pigment).lerp(mossColor,Math.max(0,grain-.48)*1.25).multiplyScalar(.74+.38*grain);
+   habitatColors.push(shade.r,shade.g,shade.b);
+   if(i<longitudinal){
+    const a=base+i*sides+side,b=base+i*sides+(side+1)%sides;
+    habitatIndices.push(a,b,a+sides,b,b+sides,a+sides);
+   }
+  }
+ }
+}
+const mossGeometry=new THREE.IcosahedronGeometry(1,1);
+const moss=new THREE.InstancedMesh(mossGeometry,new THREE.MeshStandardMaterial({
+ roughness:.88,vertexColors:false,emissive:0x171d0b,emissiveIntensity:.26
+}),habitatSites.length*18);
+const mossTransform=new THREE.Object3D(),mossTint=new THREE.Color();
+rhizomeHabitat.add(moss);
+const habitatPodGeometry=new THREE.IcosahedronGeometry(.17,3);
+const habitatPodPoints=habitatPodGeometry.getAttribute('position');
+for(let i=0;i<habitatPodPoints.count;i++){
+ const x=habitatPodPoints.getX(i),y=habitatPodPoints.getY(i),z=habitatPodPoints.getZ(i);
+ const warp=1+.13*Math.sin(x*38+y*31)*Math.cos(z*47);
+ habitatPodPoints.setXYZ(i,x*warp*1.19,y*warp*.76,z*warp);
+}
+habitatPodGeometry.computeVertexNormals();
+const habitatGlow={value:0};
+const habitatPodMaterial=new THREE.ShaderMaterial({
+ uniforms:{clock:roomFilamentClock,roomVisual,habitatGlow},
+ transparent:true,depthWrite:false,
+ vertexShader:`
+  varying vec3 shell,eye,n;
+  void main(){
+   shell=position/.17;
+   vec4 v=modelViewMatrix*vec4(position,1.);
+   eye=-v.xyz;n=normalize(normalMatrix*normal);
+   gl_Position=projectionMatrix*v;
+  }`,
+ fragmentShader:`
+  uniform float clock,roomVisual,habitatGlow;
+  varying vec3 shell,eye,n;
+  void main(){
+   float r=pow(1.-max(0.,dot(normalize(eye),normalize(n))),2.);
+   float vein=exp(-abs(sin(shell.x*12.+shell.y*8.+sin(shell.z*6.-clock*.57)*2.))*8.);
+   vec2 center=shell.xy+vec2(.12*sin(clock*.50),.11*cos(clock*.67));
+   float inner=exp(-dot(center,center)*6.)*(.69+.31*sin(clock*1.4)*sin(clock*1.4));
+   vec3 body=mix(vec3(.12,.23,.48),vec3(.33,.19,.52),.5+.5*sin(shell.z*4.+clock*.22));
+   vec3 light=body+vec3(.38,.53,.95)*r*.65+vec3(.98,.59,.22)*inner*.85+vec3(.63,.51,.86)*vein*.21;
+   gl_FragColor=vec4(light*(.83+roomVisual*.28),habitatGlow*min(.89,.37+.30*r+.24*inner+roomVisual*.12));
+   #include <colorspace_fragment>
+  }`
+});
+for(const [index,[x,z,height,bend]] of habitatSites.entries()){
+ const floor=terrain(x,z);
+ const stem=new THREE.Vector3(x,floor,z);
+ const tip=new THREE.Vector3(x+bend*.18,floor+height,z-.16);
+ addHabitatTube([stem,new THREE.Vector3(x-bend*.10,floor+height*.38,z-.03),tip],.16,.025,0x3c5146);
+ for(let j=0;j<3;j++){
+  const angle=index*1.31+j*2.17;
+  const run=.42+j*.18;
+  const endX=x+Math.cos(angle)*run,endZ=z+Math.sin(angle)*run;
+  const low=new THREE.Vector3(endX,terrain(endX,endZ)+.03,endZ);
+  const mid=stem.clone().lerp(low,.46);mid.y+=.13;
+  addHabitatTube([stem,mid,low],.080-j*.012,.009,0x4f5942);
+ }
+ const offshoot=new THREE.Vector3(x-bend*.31,floor+height*.65,z+.20);
+ addHabitatTube([stem.clone().lerp(tip,.34),offshoot],.045,.010,0x5a624b);
+ for(const [j,location] of [tip,offshoot].entries()){
+  const pod=new THREE.Mesh(habitatPodGeometry,habitatPodMaterial);
+  pod.position.copy(location).add(new THREE.Vector3(0,j===0?.055:.028,0));
+  pod.rotation.set(.30*j,index*.73,bend*(.19+j*.28));
+  const size=j===0?.92+index%3*.17:.50;
+  pod.scale.setScalar(size);
+  rhizomeHabitat.add(pod);
+  habitatPods.push({mesh:pod,height:pod.position.y,size,phase:index*1.41+j*2.36});
+ }
+ for(let j=0;j<18;j++){
+  const spread=.10+(j%6)*.081,angle=j*2.399963+index;
+  const mx=x+Math.cos(angle)*spread,mz=z+Math.sin(angle)*spread;
+  mossTransform.position.set(mx,terrain(mx,mz)+.022,mz);
+  const size=.035+(j%5)*.013;
+  mossTransform.scale.set(size,size*.36,size*.82);
+  mossTransform.rotation.set(.1,angle,.12);
+  mossTransform.updateMatrix();
+  const slot=index*18+j;
+  moss.setMatrixAt(slot,mossTransform.matrix);
+  moss.setColorAt(slot,mossTint.setHex([0x58653d,0x758451,0x9a9b5a][j%3]));
+ }
+}
+const habitatGeometry=new THREE.BufferGeometry();
+habitatGeometry.setAttribute('position',new THREE.Float32BufferAttribute(habitatVertices,3));
+habitatGeometry.setAttribute('color',new THREE.Float32BufferAttribute(habitatColors,3));
+habitatGeometry.setIndex(habitatIndices);
+habitatGeometry.computeVertexNormals();
+rhizomeHabitat.add(new THREE.Mesh(habitatGeometry,spectralSurface({
+ vertexColors:true,roughness:.91,grain:3.1,glint:.16,side:THREE.DoubleSide
+})));
+function updateRhizomeHabitat(time,phase,elapsed){
+ rhizomeHabitat.visible=phase==='fungi'||phase==='end';
+ if(!rhizomeHabitat.visible)return;
+ habitatGlow.value=.40+.60*smooth(elapsed,fungiStart,fungiStart+13);
+ for(const {mesh,height,size,phase:offset} of habitatPods){
+  const breath=Math.sin(time*.82+offset);
+  mesh.position.y=height+.024*breath;
+  mesh.scale.set(size*(1+.058*breath),size*(1-.046*breath),size*(1+.031*breath));
+ }
+}
 const myceliumUniforms={wave:{value:0},remaining:{value:0},resting:{value:0},filmTime:roomFilamentClock,roomVisual};
 const myceliumBranches=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.ShaderMaterial({
  uniforms:myceliumUniforms,transparent:true,depthWrite:false,side:THREE.DoubleSide,
@@ -3258,7 +3388,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.61', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.62', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -3295,6 +3425,7 @@ renderer.setAnimationLoop((now,frame)=>{
  if(!mixedReality){
   const elapsed=isVR?storyTime:previewElapsed;
   updateForest(time,nowPhase,elapsed,fungiStart);
+  updateRhizomeHabitat(time,nowPhase,elapsed);
   renewColonies(time,nowPhase,elapsed);
  }
  for(const [i,node] of interactionNodes.entries()){
