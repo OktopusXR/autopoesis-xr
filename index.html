@@ -219,7 +219,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.84</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.85</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -1531,7 +1531,7 @@ function showWatchAim(hit,frame,reference,sources){
  if(label===watchHintText)return;
  clearWatchHint();
  watchHint=textPanel(label,.234,.054,91,'#D8FCF0','#253548');
- watchHint.position.set(0,-.259,.011);
+ watchHint.position.set(0,-.333,.047);
  watchHint.renderOrder=6;
  menuRoot.add(watchHint);
  watchHintText=label;
@@ -2690,126 +2690,120 @@ function addButton(action,label,x,y,width,height){
  menuButtons.push(mesh);
 }
 const anchoredMenuPosition=new THREE.Vector3(),anchoredMenuRotation=new THREE.Quaternion();
-const watchGlyphs=[
- [[-.7,-.45],[-.2,.73],[.05,.14],[.67,.62],[.29,-.76],[-.7,-.45]],
- [[-.8,0],[-.31,.46],[.45,.62],[.82,.23],[.37,-.35],[-.46,-.55],[-.8,0]],
- [[-.7,-.52],[-.38,.43],[-.02,.12],[.18,.82],[.67,.32],[.72,-.52],[-.7,-.52]],
- [[-.72,-.45],[-.59,.52],[.15,.68],[.71,.28],[.53,-.52],[-.72,-.45]],
- [[-.75,0],[-.36,.42],[.28,.43],[.74,0],[.25,-.43],[-.30,-.42],[-.75,0],[0,0]],
- [[-.52,-.52],[-.52,.34],[0,.85],[.52,.34],[.52,-.52],[-.52,-.52],[0,.09],[.52,.34]],
- [[-.64,-.68],[-.31,.53],[.08,.78],[.64,.68],[.22,-.65],[-.64,-.68],[.08,.78]],
- [[-.68,-.55],[-.59,.27],[-.06,.72],[.57,.51],[.70,-.35],[.22,-.65],[-.68,-.55]]
-];
-function watchDisc(size,draw){
+function spatialPrism(w,h,depth,bevel,accent,renderOrder){
+ const x=w*.5-bevel,y=h*.5-bevel,k=Math.min(w*.12,h*.42);
+ const face=new THREE.Shape();
+ face.moveTo(-x+k,-y);face.lineTo(x-k,-y);face.lineTo(x,-y+k);face.lineTo(x,y-k);
+ face.lineTo(x-k,y);face.lineTo(-x+k,y);face.lineTo(-x,y-k);face.lineTo(-x,-y+k);face.closePath();
+ const geometry=new THREE.ExtrudeGeometry(face,{depth,bevelEnabled:true,bevelSegments:1,
+  bevelSize:bevel,bevelThickness:bevel,steps:1,curveSegments:1});
+ geometry.translate(0,0,-depth-bevel);
+ geometry.clearGroups();
+ const normal=geometry.attributes.normal,positions=geometry.attributes.position,colors=[];
+ const tint=new THREE.Color(accent),ink=new THREE.Color(0x14132c),value=new THREE.Color();
+ for(let i=0;i<normal.count;i++){
+  const facing=normal.getZ(i),y=positions.getY(i)/h;
+  const rim=facing>.98?.10:facing>.15?.59:.26;
+  value.copy(ink).lerp(tint,rim*(.77+.23*(y+.5)));
+  colors.push(value.r,value.g,value.b);
+ }
+ geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+ const mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({
+  vertexColors:true,transparent:true,depthWrite:false,depthTest:false,toneMapped:false
+ }));
+ mesh.renderOrder=renderOrder;
+ return mesh;
+}
+function makeWristLabel(str,width,height,font,color){
  const canvas=document.createElement('canvas');
- canvas.width=canvas.height=size;
- draw(canvas.getContext('2d'),size);
- const map=new THREE.CanvasTexture(canvas);
- map.colorSpace=THREE.SRGBColorSpace;
- return new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,depthTest:false,toneMapped:false});
+ canvas.width=640;canvas.height=150;
+ const ctx=canvas.getContext('2d');ctx.font=font;ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.fillStyle=color;ctx.fillText(str,320,77,614);
+ const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
+ const mesh=new THREE.Mesh(new THREE.PlaneGeometry(width,height),new THREE.MeshBasicMaterial({
+  map,transparent:true,depthTest:false,depthWrite:false,toneMapped:false
+ }));
+ mesh.renderOrder=8;return mesh;
 }
 function addWatchEnterButton(es){
- const canvas=document.createElement('canvas');
- canvas.width=1024;canvas.height=288;
- const ctx=canvas.getContext('2d');
- const fill=ctx.createLinearGradient(0,0,0,288);
- fill.addColorStop(0,'#d9f9e8');
- fill.addColorStop(1,'#9fd0bc');
- ctx.beginPath();
- if(ctx.roundRect)ctx.roundRect(14,14,996,260,130);else ctx.rect(14,14,996,260);
- ctx.fillStyle=fill;ctx.fill();
- ctx.lineWidth=8;ctx.strokeStyle='#e0fff0';ctx.stroke();
- ctx.fillStyle='#142923';
- ctx.font='700 103px "DM Sans", system-ui, sans-serif';
- ctx.textAlign='center';ctx.textBaseline='middle';
- ctx.fillText(es?'Entrar a la red':'Enter the network',459,149,730);
- ctx.strokeStyle='#244c40';ctx.lineWidth=11;ctx.lineCap='round';ctx.lineJoin='round';
- ctx.beginPath();
- ctx.moveTo(854,145);ctx.lineTo(925,145);
- ctx.moveTo(893,113);ctx.lineTo(925,145);ctx.lineTo(893,177);
- ctx.stroke();
- const texture=new THREE.CanvasTexture(canvas);
- texture.colorSpace=THREE.SRGBColorSpace;
- const button=new THREE.Mesh(new THREE.PlaneGeometry(.19,.054),new THREE.MeshBasicMaterial({
-  map:texture,transparent:true,depthWrite:false,depthTest:false,toneMapped:false
- }));
- button.position.set(0,-.042,.016);
- button.renderOrder=8;
- button.userData.action='advance';
- menuRoot.add(button);
- menuButtons.push(button);
+ const w=.281,h=.057;
+ const button=makeWristLabel(es?'→  Entrar a la red':'→  Enter the network',w,h,
+  '600 59px "DM Sans", system-ui, sans-serif','#f1eaff');
+ button.position.set(0,-.257,.078);
+ const plate=spatialPrism(w,h,.034,.008,0xb99bff,7.2);
+ plate.position.z=-.003;button.add(plate);
+ button.userData.action='advance';button.userData.spatialFocus=plate.material;
+ menuRoot.add(button);menuButtons.push(button);
 }
 function addCrystalSelector(){
  const es=lang.value==='es';
- const face=new THREE.Mesh(new THREE.PlaneGeometry(.47,.47),watchDisc(768,(ctx,size)=>{
-  const c=size*.5;
-  ctx.fillStyle='#111529';ctx.beginPath();ctx.arc(c,c,c-10,0,Math.PI*2);ctx.fill();
-  for(let filament=0;filament<6;filament++){
-   ctx.beginPath();
-   for(let step=0;step<=64;step++){
-    const angle=step/64*Math.PI*2;
-    const radius=size*(.465+.009*Math.sin(angle*5+filament*.7));
-    const x=c+Math.cos(angle)*radius,y=c+Math.sin(angle)*radius;
-    if(!step)ctx.moveTo(x,y);else ctx.lineTo(x,y);
-   }
-   ctx.lineWidth=2;ctx.strokeStyle=filament%2?'#767BAC':'#6AB7B2';ctx.stroke();
-  }
-  for(const [radius,width,stroke] of [[.477,5,'#78BAAE'],[.429,2,'#46586F'],[.225,2,'#46586F']]){
-   ctx.beginPath();ctx.arc(c,c,size*radius,0,Math.PI*2);
-   ctx.lineWidth=width;ctx.strokeStyle=stroke;ctx.stroke();
-  }
-  for(let i=0;i<32;i++){
-   const angle=i*Math.PI/16,x=Math.cos(angle),y=Math.sin(angle);
-   ctx.beginPath();ctx.moveTo(c+x*size*.447,c+y*size*.447);
-   ctx.lineTo(c+x*size*.467,c+y*size*.467);
-   ctx.strokeStyle=i%4===0?'#A6DDCE':'#46586F';ctx.lineWidth=i%4===0?4:2;ctx.stroke();
-  }
- }));
- face.position.z=.005;face.renderOrder=3;menuRoot.add(face);
- const caseBody=new THREE.Mesh(new THREE.CylinderGeometry(.228,.204,.047,48),new THREE.MeshStandardMaterial({
-  color:0x303f57,metalness:.38,roughness:.32,emissive:0x1f3852,emissiveIntensity:.35
- }));
- caseBody.rotation.x=Math.PI/2;caseBody.position.z=-.026;menuRoot.add(caseBody);
- const caseBezel=new THREE.Mesh(new THREE.TorusGeometry(.224,.012,8,64),new THREE.MeshBasicMaterial({color:0x86bcbf}));
- caseBezel.position.z=.007;menuRoot.add(caseBezel);
+ function disc(radius,taper,height,depth,color,order,opts={}){
+  const material=new THREE.MeshStandardMaterial({color,roughness:.38,metalness:.34,
+   emissive:color,emissiveIntensity:.30,...opts});
+  const mesh=new THREE.Mesh(new THREE.CylinderGeometry(radius,taper,height,44,1),material);
+  mesh.rotation.x=Math.PI/2;mesh.position.z=depth;mesh.renderOrder=order;
+  menuRoot.add(mesh);return mesh;
+ }
+ disc(.223,.181,.073,-.022,0x28213e,1);
+ disc(.226,.214,.018,.019,0x544382,1);
+ disc(.199,.209,.014,.027,0x141327,1,{roughness:.78,metalness:.08});
+ const lip=new THREE.Mesh(new THREE.TorusGeometry(.212,.0055,5,48),
+  new THREE.MeshBasicMaterial({color:0x9d87cf}));
+ lip.position.z=.038;menuRoot.add(lip);
+ const seats=new THREE.InstancedMesh(new THREE.CylinderGeometry(.034,.039,.011,16),
+  new THREE.MeshStandardMaterial({color:0x2d244a,roughness:.55,metalness:.16,
+   emissive:0x2d2452,emissiveIntensity:.38}),minerals.length);
+ const placer=new THREE.Object3D();
+ placer.rotation.x=Math.PI/2;menuRoot.add(seats);
  minerals.forEach((mineral,index)=>{
   const angle=Math.PI*.5-index*Math.PI*.25;
   const selected=index===mineralIndex;
-  const mineralColor='#'+new THREE.Color(mineral.light).getHexString();
-  const marker=new THREE.Mesh(new THREE.PlaneGeometry(.089,.089),watchDisc(192,(ctx,size)=>{
-   const c=size*.5;
-   ctx.beginPath();ctx.arc(c,c,c-9,0,Math.PI*2);
-   ctx.fillStyle=selected?'#384C66':'#1D2B43';ctx.fill();
-   ctx.strokeStyle=selected?mineralColor:'#455D79';ctx.lineWidth=selected?6:3;ctx.stroke();
-   ctx.beginPath();
-   watchGlyphs[index].forEach(([x,y],i)=>{
-    if(i===0)ctx.moveTo(c+x*45,c-19-y*45);
-    else ctx.lineTo(c+x*45,c-19-y*45);
-   });
-   ctx.lineWidth=7;ctx.strokeStyle=mineralColor;ctx.stroke();
-   ctx.font='700 32px system-ui';ctx.fillStyle='#f5f8f8';ctx.textAlign='center';ctx.textBaseline='middle';
-   const name=mineral.name[es?0:1];
-   if(index===4){
-    ctx.fillText(es?'Ojo de':'Tiger’s',c,c+30,140);ctx.fillText(es?'tigre':'eye',c,c+56,140);
-   }else ctx.fillText(name,c,c+43,162);
+  const x=.147*Math.cos(angle),y=.147*Math.sin(angle);
+  placer.position.set(x,y,.039);placer.updateMatrix();seats.setMatrixAt(index,placer.matrix);
+  const hit=new THREE.Mesh(new THREE.PlaneGeometry(.091,.087),new THREE.MeshBasicMaterial({
+   transparent:true,opacity:0,depthWrite:false,colorWrite:false
   }));
-  marker.position.set(.161*Math.cos(angle),.161*Math.sin(angle),.012);
-  marker.userData.action='chooseMineral';
-  marker.userData.mineral=index;
-  marker.renderOrder=5;
-  menuRoot.add(marker);
-  menuButtons.push(marker);
+  hit.position.set(x,y,.100);
+  hit.userData.action='chooseMineral';hit.userData.mineral=index;
+  const gem=new THREE.Mesh(mineralMeshes[index].clone(),new THREE.MeshStandardMaterial({
+   color:new THREE.Color(mineral.light).lerp(new THREE.Color(mineral.body),selected?.24:.58),
+   emissive:mineral.light,emissiveIntensity:selected?.66:.12,roughness:.39,metalness:.43,flatShading:true
+  }));
+  gem.scale.setScalar(selected?.178:.128);
+  gem.rotation.set(.54,index*.73,-.14+index*.12);
+  gem.position.z=selected?-.014:-.039;
+  hit.add(gem);
+  hit.userData.watchGem={mesh:gem,z:gem.position.z,size:gem.scale.x,selected,phase:index*.64};
+  if(selected){
+   const indicator=new THREE.Mesh(new THREE.TorusGeometry(.035,.0027,5,20),
+    new THREE.MeshBasicMaterial({color:mineral.light}));
+   indicator.position.z=-.054;hit.add(indicator);
+  }
+  menuRoot.add(hit);menuButtons.push(hit);
  });
- addLine(mineralName(),0,.044,.215,.058,147,'#FFF9EF');
- addLine(es?'A L Q U I M I A':'A L C H E M Y',0,.344,.205,.034,100,'#B8F8E6');
- const readout=textPanel(mineralName(),.32,.079,153,'#FFF9EF','#1A2337');
- readout.position.set(0,.281,.021);readout.renderOrder=8;menuRoot.add(readout);
- addLine(minerals[mineralIndex].process[es?0:1],0,.002,.156,.035,94,'#C1EBE1');
+ seats.instanceMatrix.needsUpdate=true;
+ const label=makeWristLabel(es?'A L Q U I M I A':'A L C H E M Y',.224,.033,
+  '600 76px "DM Sans", system-ui, sans-serif','#e9defd');
+ label.position.set(0,.029,.046);menuRoot.add(label);
+ const name=makeWristLabel(mineralName(),.228,.045,'600 88px "DM Sans", system-ui, sans-serif',
+  '#'+new THREE.Color(minerals[mineralIndex].light).getHexString());
+ name.position.set(0,-.015,.049);menuRoot.add(name);
+ const process=makeWristLabel(minerals[mineralIndex].process[es?0:1],.166,.029,
+  '500 70px "DM Sans", system-ui, sans-serif','#d4d0ee');
+ process.position.set(0,-.058,.046);menuRoot.add(process);
  addWatchEnterButton(es);
 }
 const wristCenter=new THREE.Vector3(),watchViewer=new THREE.Vector3(),watchOffset=new THREE.Vector3();
-const wristBracelet=new THREE.Mesh(new THREE.TorusGeometry(.036,.004,8,32),
- new THREE.MeshBasicMaterial({color:0xc5fae7,transparent:true,opacity:.87}));
+const wristBracelet=new THREE.Group();
+const strap=new THREE.Mesh(new THREE.CylinderGeometry(.035,.036,.036,24,1,true),
+ new THREE.MeshStandardMaterial({color:0x211b35,emissive:0x2a2150,emissiveIntensity:.28,
+  roughness:.48,metalness:.44,side:THREE.DoubleSide}));
+strap.rotation.x=Math.PI/2;strap.scale.z=.84;wristBracelet.add(strap);
+for(const z of [-.015,.015]){
+ const channel=new THREE.Mesh(new THREE.TorusGeometry(.0355,.0018,5,24),
+  new THREE.MeshBasicMaterial({color:0x7e6ab7}));
+ channel.scale.y=.84;channel.position.z=z;wristBracelet.add(channel);
+}
 wristBracelet.visible=false;
 scene.add(wristBracelet);
 
@@ -2929,7 +2923,7 @@ function addPortalInvitation(){
 const closingLayers=[];
 const closingAimOrigin=new THREE.Vector3();
 let closingHint=null,closingHintInput='';
-function addClosingLayer(top,height,delay,duration,paint,after=false){
+function addClosingLayer(top,height,delay,duration,paint,depth=.025){
  const canvas=document.createElement('canvas');
  canvas.width=1024;canvas.height=height;
  const ctx=canvas.getContext('2d');
@@ -2942,97 +2936,118 @@ function addClosingLayer(top,height,delay,duration,paint,after=false){
   map:texture,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,opacity:0
  }));
  const y=.58-(top+height/2)*1.16/720;
- mesh.position.set(0,y,after ? .007 : 0);
- mesh.renderOrder=after?8:7;
+ mesh.position.set(0,y,depth);
+ mesh.renderOrder=8;
  menuRoot.add(mesh);
- closingLayers.push({mesh,y,delay,duration,offset:after ? .025 : 0});
- return {ctx,canvas,texture};
+ closingLayers.push({mesh,y,z:depth,delay,duration,offset:.023});
+ return {ctx,canvas,texture,mesh};
 }
-function addClosingText(lines,top,height,delay,duration,{font,color,spacing}){
+function addClosingText(lines,top,height,delay,duration,{font,color,spacing,depth=.018}){
  addClosingLayer(top,height,delay,duration,ctx=>{
   ctx.fillStyle=color;
-  ctx.font=font;
+  ctx.font=font;ctx.shadowColor='rgba(3,5,20,.88)';ctx.shadowBlur=7;
   lines.forEach((line,i)=>ctx.fillText(line,512,height/2+(i-(lines.length-1)/2)*spacing,926));
- },true);
+ },depth);
+}
+/* Helvetiker Regular title outline subset.
+Copyright (c) 2004 by MAGENTA Ltd. All Rights Reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of the fonts accompanying this license ("Fonts") and associated documentation files (the "Font Software"), to reproduce and distribute the Font Software, including without limitation the rights to use, copy, merge, publish, distribute, and/or sell copies of the Font Software, and to permit persons to whom the Font Software is furnished to do so, subject to the following conditions:
+
+The above copyright and this permission notice shall be included in all copies of one or more of the Font Software typefaces.
+
+The Font Software may be modified, altered, or added to, and in particular the designs of glyphs or characters in the Fonts may be modified and additional glyphs or characters may be added to the Fonts, only if the fonts are renamed to names not containing the word "MgOpen", or if the modifications are accepted for inclusion in the Font Software itself by the each appointed Administrator.
+
+This License becomes null and void to the extent applicable to Fonts or Font Software that has been modified and is distributed under the "MgOpen" name.
+
+The Font Software may be sold as part of a larger software package but no copy of one or more of the Font Software typefaces may be sold by itself.
+
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL MAGENTA OR PERSONS OR BODIES IN CHARGE OF ADMINISTRATION AND MAINTENANCE OF THE FONT SOFTWARE BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE FONT SOFTWARE.
+*/
+const closingGlyphs={"A":[1008,"m 906 0 l 756 0 l 648 303 l 251 303 l 142 0 l 0 0 l 376 1013 l 529 1013 l 906 0 m 610 421 l 452 867 l 293 421 l 610 421"],"u":[729,"m 617 0 l 499 0 l 499 110 q 391 10 460 45 q 246 -25 322 -25 q 61 58 127 -25 q 0 258 0 136 l 0 738 l 125 738 l 125 284 q 156 148 125 202 q 273 82 197 82 q 433 165 369 82 q 493 340 493 243 l 493 738 l 617 738 l 617 0"],"t":[458,"m 367 0 q 312 -5 339 -2 q 262 -8 284 -8 q 145 28 183 -8 q 108 143 108 64 l 108 638 l 0 638 l 0 738 l 108 738 l 108 944 l 232 944 l 232 738 l 367 738 l 367 638 l 232 638 l 232 185 q 248 121 232 140 q 307 102 264 102 q 345 104 330 102 q 367 107 360 107 l 367 0"],"o":[821,"m 357 -25 q 94 91 194 -25 q 0 368 0 202 q 93 642 0 533 q 357 761 193 761 q 618 644 518 761 q 713 368 713 533 q 619 91 713 201 q 357 -25 521 -25 m 357 85 q 528 175 465 85 q 584 369 584 255 q 529 562 584 484 q 357 651 467 651 q 189 560 250 651 q 135 369 135 481 q 187 177 135 257 q 357 85 250 85"],"p":[786,"m 685 364 q 598 96 685 205 q 350 -23 504 -23 q 121 89 205 -23 l 121 -278 l 0 -278 l 0 738 l 121 738 l 121 633 q 220 726 159 691 q 351 761 280 761 q 598 636 504 761 q 685 364 685 522 m 557 371 q 501 560 557 481 q 330 651 437 651 q 162 559 223 651 q 108 366 108 479 q 162 177 108 254 q 333 87 224 87 q 502 178 441 87 q 557 371 557 258"],"e":[813,"m 714 326 l 140 326 q 200 157 140 227 q 359 87 260 87 q 488 130 431 87 q 561 245 545 174 l 697 245 q 577 48 670 123 q 358 -26 484 -26 q 97 85 195 -26 q 0 363 0 197 q 94 642 0 529 q 358 765 195 765 q 626 627 529 765 q 714 326 714 503 m 576 429 q 507 583 564 522 q 355 650 445 650 q 206 583 266 650 q 140 429 152 522 l 576 429"],"s":[697,"m 604 217 q 501 36 604 104 q 292 -23 411 -23 q 86 43 166 -23 q 0 238 0 114 l 121 237 q 175 122 121 164 q 300 85 223 85 q 415 112 363 85 q 479 207 479 147 q 361 309 479 276 q 140 372 141 370 q 21 544 21 426 q 111 708 21 647 q 298 761 190 761 q 492 705 413 761 q 583 531 583 643 l 462 531 q 412 625 462 594 q 298 657 363 657 q 199 636 242 657 q 143 558 143 608 q 262 454 143 486 q 484 394 479 397 q 604 217 604 341"],"i":[275,"m 136 873 l 14 873 l 14 1013 l 136 1013 l 136 873 m 136 0 l 14 0 l 14 737 l 136 737 l 136 0"]," ":[375,""],"X":[940,"m 854 0 l 683 0 l 423 409 l 166 0 l 0 0 l 347 519 l 18 1013 l 186 1013 l 428 637 l 675 1013 l 836 1013 l 504 520 l 854 0"],"R":[907,"m 781 0 l 623 0 q 587 242 590 52 q 407 433 585 433 l 138 433 l 138 0 l 0 0 l 0 1013 l 396 1013 q 636 946 539 1013 q 749 731 749 868 q 711 597 749 659 q 608 502 674 534 q 718 370 696 474 q 729 207 722 352 q 781 26 736 62 l 781 0 m 373 551 q 533 594 465 551 q 614 731 614 645 q 532 859 614 815 q 373 896 465 896 l 138 896 l 138 551 l 373 551"]};
+function addSpatialTitle(){
+ const shapes=[];let advance=0;
+ for(const letter of 'Autopoesis XR'){
+  const [width,outline]=closingGlyphs[letter];
+  if(outline){
+   const path=new THREE.ShapePath(),tokens=outline.split(' ');let i=0;
+   const x=()=> (Number(tokens[i++])+advance)*.000153;
+   const y=()=>Number(tokens[i++])*.000153;
+   while(i<tokens.length){
+    const command=tokens[i++],endX=x(),endY=y();
+    if(command==='m')path.moveTo(endX,endY);
+    else if(command==='l')path.lineTo(endX,endY);
+    else if(command==='q')path.quadraticCurveTo(x(),y(),endX,endY);
+    else if(command==='b')path.bezierCurveTo(x(),y(),x(),y(),endX,endY);
+   }
+   shapes.push(...path.toShapes());
+  }
+  advance+=width;
+ }
+ const geometry=new THREE.ExtrudeGeometry(shapes,{depth:.025,bevelEnabled:true,bevelSize:.0017,
+  bevelThickness:.0017,bevelSegments:1,curveSegments:5,steps:1});
+ geometry.clearGroups();geometry.center();
+ const p=geometry.attributes.position,n=geometry.attributes.normal,colors=[];
+ const dark=new THREE.Color(0x544478),violet=new THREE.Color(0xa791d2),pearl=new THREE.Color(0xf3e7ff),ink=new THREE.Color();
+ for(let i=0;i<p.count;i++){
+  const face=n.getZ(i)>.9;
+  ink.copy(face?violet:dark).lerp(pearl,face?.55+.42*smooth(p.getY(i),-.070,.070):.05+.20*Math.max(0,n.getX(i)));
+  colors.push(ink.r,ink.g,ink.b);
+ }
+ geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+ const mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({
+  vertexColors:true,transparent:true,depthTest:true,depthWrite:false,toneMapped:false,opacity:0
+ }));
+ const y=.58-152*1.16/720,z=.096;
+ mesh.position.set(0,y,z);mesh.rotation.x=-.085;mesh.renderOrder=8;
+ menuRoot.add(mesh);
+ closingLayers.push({mesh,y,z,delay:.46,duration:1.35,offset:.032});
 }
 function addClosingButton(action,x,top,width,height,label,detail,accent){
- const exit=action==='finishExperience',w=exit?310:512,h=exit?80:132;
- function makeSurface(active){
-  const canvas=document.createElement('canvas');
-  canvas.width=w;canvas.height=h;
-  const ctx=canvas.getContext('2d'),pad=8;
-  ctx.lineJoin='round';ctx.lineCap='round';
-  ctx.textBaseline='middle';
-  if(!exit){
-   ctx.beginPath();ctx.moveTo(pad,25);ctx.lineTo(25,pad);ctx.lineTo(w-pad,pad);
-   ctx.lineTo(w-pad,h-25);ctx.lineTo(w-25,h-pad);ctx.lineTo(pad,h-pad);ctx.closePath();
-   ctx.fillStyle=active?'#152a32':'#0b151e';ctx.fill();
-   ctx.lineWidth=active?3:2;ctx.strokeStyle=active?accent:'#466069';ctx.stroke();
-   ctx.fillStyle=accent;ctx.fillRect(28,h-10,55,active?3:2);
-   ctx.strokeStyle=accent;ctx.lineWidth=3;
-   if(action==='restartVR'){
-    ctx.beginPath();ctx.moveTo(62,37);ctx.lineTo(84,65);ctx.lineTo(62,94);
-    ctx.lineTo(40,65);ctx.closePath();ctx.stroke();
-    ctx.beginPath();ctx.moveTo(40,65);ctx.lineTo(84,65);ctx.moveTo(62,37);ctx.lineTo(62,94);ctx.stroke();
-   }else{
-    ctx.beginPath();ctx.rect(41,43,42,44);ctx.moveTo(46,43);ctx.lineTo(59,31);
-    ctx.lineTo(95,31);ctx.lineTo(95,74);ctx.lineTo(83,87);ctx.stroke();
-   }
-   ctx.textAlign='left';ctx.fillStyle='#f6fbfa';ctx.font='600 41px "DM Sans", system-ui, sans-serif';
-   ctx.fillText(label,115,51,292);
-   ctx.fillStyle='#c6d7db';ctx.font='500 27px "DM Sans", system-ui, sans-serif';
-   ctx.fillText(detail,115,91,302);
-   ctx.strokeStyle=active?'#ffffff':accent;ctx.lineWidth=3;
-   ctx.beginPath();ctx.moveTo(440,66);ctx.lineTo(475,66);ctx.moveTo(463,54);ctx.lineTo(475,66);ctx.lineTo(463,78);ctx.stroke();
-  }else{
-   ctx.textAlign='center';ctx.fillStyle=active?'#ffffff':'#c6d7db';
-   ctx.font='500 45px "DM Sans", system-ui, sans-serif';ctx.fillText(label,w/2,37,w-32);
-   if(active){ctx.fillStyle=accent;ctx.fillRect(w*.21,h-8,w*.58,2);}
-  }
-  const texture=new THREE.CanvasTexture(canvas);
-  texture.colorSpace=THREE.SRGBColorSpace;
-  texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
-  return texture;
+ const exit=action==='finishExperience',h=height*1.16/720,depth=exit?.03:.129;
+ const mesh=makeWristLabel(label,width,h,exit?'500 77px "DM Sans", system-ui, sans-serif':
+  '600 84px "DM Sans", system-ui, sans-serif',exit?'#d5d0ea':'#f5eefc');
+ // Draw the distinction between VR and MR directly on the front face.
+ if(detail){
+  const canvas=mesh.material.map.image,ctx=canvas.getContext('2d');
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.font='600 66px "DM Sans", system-ui, sans-serif';
+  ctx.fillText(label,320,56,544);
+  ctx.fillStyle=accent;ctx.font='500 41px "DM Sans", system-ui, sans-serif';
+  ctx.fillText(detail,320,107,520);
+  mesh.material.map.needsUpdate=true;
  }
- const idle=makeSurface(false),active=makeSurface(true);
- const mesh=new THREE.Mesh(new THREE.PlaneGeometry(width,height*1.16/720),new THREE.MeshBasicMaterial({
-  map:idle,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,opacity:0
- }));
- // Keeping both textures on scene materials lets clearMenu dispose both on restart.
- const lit=new THREE.Mesh(new THREE.PlaneGeometry(width,height*1.16/720),new THREE.MeshBasicMaterial({
-  map:active,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,opacity:0,visible:false
- }));
- lit.position.z=.002;lit.renderOrder=10;mesh.add(lit);
- mesh.userData.closingFocus=lit.material;
  const y=.58-(top+height/2)*1.16/720;
- mesh.position.set(x,y,.012);
- mesh.visible=false;
- mesh.renderOrder=9;
+ mesh.position.set(x,y,depth);
+ mesh.rotation.y=exit?0:-Math.sign(x)*.15;
+ mesh.rotation.x=exit?0:-.085;
+ mesh.material.opacity=0;mesh.visible=false;mesh.renderOrder=9;
  mesh.userData.action=action;
+ let plate;
+ if(!exit){
+  plate=spatialPrism(width,h,.052,.014,accent,8.7);
+  plate.material.opacity=0;plate.position.z=-.004;
+  mesh.userData.spatialFocus=plate.material;mesh.add(plate);
+ }else mesh.userData.spatialFocus=mesh.material;
  menuRoot.add(mesh);
  menuButtons.push(mesh);
- closingLayers.push({mesh,y,delay:4.7,duration:1.05,offset:.02,interactive:true});
+ closingLayers.push({mesh,y,z:depth,delay:4.7,duration:1.05,offset:.02,interactive:true,plate});
 }
 function addClosingMenu(){
  const es=lang.value==='es';
- addClosingLayer(0,720,0,1.4,ctx=>{
-  ctx.save();ctx.translate(512,359);ctx.scale(1,.74);
-  const veil=ctx.createRadialGradient(0,0,145,0,0,565);
-  veil.addColorStop(0,'rgba(6,13,19,.96)');veil.addColorStop(.65,'rgba(7,16,24,.88)');
-  veil.addColorStop(.84,'rgba(7,19,26,.53)');veil.addColorStop(1,'rgba(7,19,26,0)');
-  ctx.fillStyle=veil;ctx.fillRect(-570,-570,1140,1140);ctx.restore();
-  ctx.strokeStyle='#67a69f';ctx.lineWidth=1.5;
-  for(const y of [35,287]){
-   ctx.beginPath();ctx.moveTo(405,y);ctx.lineTo(619,y);ctx.stroke();
-  }
-  ctx.fillStyle='#b1f8e8';ctx.fillRect(510,33,4,4);
+ // Feathered local contrast, with no visible board or frame in the room.
+ const shadow=addClosingLayer(15,630,0,1.35,ctx=>{
+  ctx.save();ctx.translate(512,315);ctx.scale(1,.62);
+  const haze=ctx.createRadialGradient(0,0,10,0,0,505);
+  haze.addColorStop(0,'rgba(5,4,20,.77)');haze.addColorStop(.55,'rgba(5,4,20,.60)');
+  haze.addColorStop(.83,'rgba(5,4,20,.23)');haze.addColorStop(1,'rgba(5,4,20,0)');
+  ctx.fillStyle=haze;ctx.fillRect(-512,-520,1024,1040);ctx.restore();
+ },-.021);
+ shadow.mesh.renderOrder=7;shadow.mesh.scale.set(1.31,1.12,1);
+ addClosingText(['C O S M O   F U N G I'],24,46,.15,1.2,{
+  font:'600 25px "DM Sans", system-ui, sans-serif',color:'#b1f8e8',spacing:0,depth:-.035
  });
- addClosingText(['C O S M O   F U N G I'],50,46,.15,1.2,{
-  font:'600 25px "DM Sans", system-ui, sans-serif',color:'#b1f8e8',spacing:0
- });
- addClosingText(['Autopoesis XR'],90,118,.48,1.4,{
-  font:'500 107px "DM Sans", system-ui, sans-serif',color:'#f2f8f7',spacing:0
- });
+ addSpatialTitle();
  addClosingText(es?[
   'Una red micelial que renueva los filamentos que la sostienen.',
   'Inspirada en la autopoiesis de Humberto Maturana y Francisco Varela.'
@@ -3044,7 +3059,7 @@ function addClosingMenu(){
   font:'600 27px "DM Sans", system-ui, sans-serif',color:'#b1f8e8',spacing:0
  });
  addClosingText(['Ricardo P. Tapia Fernández'],341,63,2.9,1.3,{
-  font:'600 50px "DM Sans", system-ui, sans-serif',color:'#f2f8f7',spacing:0
+  font:'600 50px "DM Sans", system-ui, sans-serif',color:'#f2f8f7',spacing:0,depth:.045
  });
  addClosingText(es?[
   'Artista tecnocreativo chileno y fundador de Oktopus Art Studio.',
@@ -3056,11 +3071,11 @@ function addClosingMenu(){
   'art, science, and technology together.'
  ],412,83,3.5,1.25,{font:'500 26px "DM Sans", system-ui, sans-serif',color:'#d4e1e1',spacing:26});
  addClosingButton('restartVR',-.395,555,.75,94,es?'Reiniciar en VR':'Restart in VR',
-  es?'Mundo virtual':'Virtual world','#a8f5df');
+  es?'Mundo virtual':'Virtual world','#beb0ff');
  addClosingButton('restartMR',.395,555,.75,94,es?'Reiniciar en MR':'Restart in MR',
-  es?'Con tu habitación':'With your room','#c7c5ff');
+  es?'Con tu habitación':'With your room','#95efdf');
  addClosingButton('finishExperience',0,665,.25,46,es?'Salir':'Exit','','#a8f5df');
- closingHint=addClosingLayer(497,49,4.4,1.1,()=>{},true);
+ closingHint=addClosingLayer(497,49,4.4,1.1,()=>{},.026);
  closingHintInput='';
  updateClosingHint([]);
 }
@@ -3085,10 +3100,12 @@ function updateClosingHint(sources){
 function animateClosingMenu(now,sources){
  updateClosingHint(sources);
  const age=(now-closingMenuAt)/1000;
- for(const {mesh,y,delay,duration,offset,interactive} of closingLayers){
+ for(const {mesh,y,z,delay,duration,offset,interactive,plate} of closingLayers){
   const visibility=smooth(age,delay,delay+duration);
   mesh.material.opacity=visibility;
   mesh.position.y=y-(1-visibility)*offset;
+  mesh.position.z=z-(1-visibility)*.072;
+  if(plate)plate.material.opacity=visibility;
   if(interactive)mesh.visible=visibility>0;
  }
 }
@@ -3694,7 +3711,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.84', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.85', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -3875,10 +3892,17 @@ renderer.setAnimationLoop((now,frame)=>{
     uniforms.clock.value=time;
     uniforms.focus.value=THREE.MathUtils.damp(uniforms.focus.value,targeted?1:0,9,dt);
     halo.material.opacity=.28+.12*Math.sin(time*2.4)+.36*uniforms.focus.value;
-   }else if(button.userData.closingFocus){
-    const focus=button.userData.closingFocus;
-    focus.opacity=THREE.MathUtils.damp(focus.opacity,targeted?button.material.opacity:0,18,dt);
-    focus.visible=focus.opacity>.01;
+   }else if(button.userData.watchGem){
+    const {mesh,z,size,selected,phase}=button.userData.watchGem;
+    const rise=selected?Math.sin(time*2.4+phase)*.005:0;
+    mesh.position.z=THREE.MathUtils.damp(mesh.position.z,z+rise+(targeted?.009:0),12,dt);
+    mesh.rotation.y=phase+time*(selected?.52:.12);
+    mesh.scale.setScalar(THREE.MathUtils.damp(mesh.scale.x,size*(targeted?1.09:1),12,dt));
+    mesh.material.emissiveIntensity=THREE.MathUtils.damp(mesh.material.emissiveIntensity,
+     selected?.69+(targeted?.16:0):targeted?.42:.12,12,dt);
+   }else if(button.userData.spatialFocus){
+    const focus=button.userData.spatialFocus;
+    focus.color.setScalar(THREE.MathUtils.damp(focus.color.r,targeted?1.45:1,14,dt));
    }else{
     const lighting=targeted?1.28:1;
     button.material.color.setScalar(THREE.MathUtils.damp(button.material.color.r,lighting,14,dt));
