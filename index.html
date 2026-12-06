@@ -237,7 +237,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.89</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.90</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -891,14 +891,14 @@ forest.add(new THREE.Mesh(laminaGeometry,laminaMaterial));
 for(let i=0;i<Math.min(forks.length,11)*6+48*3;i++)random();
 
 const minerals=[
- {name:['Obsidiana','Obsidian'],body:0x171719,vein:0x44424a,light:0xb8f8f0,rough:.25,kind:'fracture',note:.75,cycle:15,reach:0.72,motif:0,process:['Recomponer','Reassemble']},
- {name:['Jade','Jade'],body:0x397d56,vein:0x9bb997,light:0x91e6b4,rough:.36,kind:'rounded',note:1,cycle:19,reach:1.1,motif:1,process:['Entrelazar','Interweave']},
- {name:['Amatista','Amethyst'],body:0x5a2b96,vein:0xd59cf2,light:0xdc9bff,rough:.25,kind:'pointed',note:1.25,cycle:11,reach:0.91,motif:3,process:['Ramificar','Branch']},
- {name:['Lapislázuli','Lapis lazuli'],body:0x182e8f,vein:0xcda14e,light:0x75a5ff,rough:.53,kind:'flecked',note:.89,cycle:14,reach:1.32,motif:2,process:['Dispersar','Disperse']},
- {name:['Ojo de tigre','Tiger’s eye'],body:0x704220,vein:0xf0bb50,light:0xffc36f,rough:.31,kind:'banded',note:1.125,cycle:9,reach:1.04,motif:4,process:['Pulsar','Pulse']},
- {name:['Cuarzo','Quartz'],body:0xd8e3e4,vein:0xfaffff,light:0xf4fff9,rough:.21,kind:'pointed',note:1.5,cycle:12,reach:1.28,motif:5,process:['Propagar','Propagate']},
- {name:['Selenita','Selenite'],body:0xd8d9d5,vein:0xf5f6ee,light:0xffe2ca,rough:.30,kind:'blade',note:1.6875,cycle:22,reach:0.83,motif:6,process:['Estratificar','Layer']},
- {name:['Shunguita','Shungite'],body:0x161719,vein:0x444647,light:0xaebdcf,rough:.62,kind:'fracture',note:.67,cycle:21,reach:0.62,motif:7,process:['Replegar','Fold inward']}
+ {name:['Obsidiana','Obsidian'],body:0x171719,vein:0x44424a,light:0xb8f8f0,rough:.25,kind:'fracture',note:.75,cycle:15,reach:0.72,motif:0,process:['Soltar','Release'],intention:['Suelto lo que no es mío.','I let go of what is not mine.']},
+ {name:['Jade','Jade'],body:0x397d56,vein:0x9bb997,light:0x91e6b4,rough:.36,kind:'rounded',note:1,cycle:19,reach:1.1,motif:1,process:['Enraizar','Take root'],intention:['Me afirmo en la tierra que me sostiene.','I root myself in the earth that holds me.']},
+ {name:['Amatista','Amethyst'],body:0x5a2b96,vein:0xd59cf2,light:0xdc9bff,rough:.25,kind:'pointed',note:1.25,cycle:11,reach:0.91,motif:3,process:['Aquietar','Quiet'],intention:['Hago silencio para escuchar.','I make space for silence so I can listen.']},
+ {name:['Lapislázuli','Lapis lazuli'],body:0x182e8f,vein:0xcda14e,light:0x75a5ff,rough:.53,kind:'flecked',note:.89,cycle:14,reach:1.32,motif:2,process:['Expresar','Express'],intention:['Digo con confianza lo que pienso.','I voice what I think with confidence.']},
+ {name:['Ojo de tigre','Tiger’s eye'],body:0x704220,vein:0xf0bb50,light:0xffc36f,rough:.31,kind:'banded',note:1.125,cycle:9,reach:1.04,motif:4,process:['Afirmar','Stand firm'],intention:['Actúo desde mi propia fuerza.','I act from my own strength.']},
+ {name:['Cuarzo','Quartz'],body:0xd8e3e4,vein:0xfaffff,light:0xf4fff9,rough:.21,kind:'pointed',note:1.5,cycle:12,reach:1.28,motif:5,process:['Amplificar','Amplify'],intention:['Le doy fuerza a mi intención.','I give strength to my intention.']},
+ {name:['Selenita','Selenite'],body:0xd8d9d5,vein:0xf5f6ee,light:0xffe2ca,rough:.30,kind:'blade',note:1.6875,cycle:22,reach:0.83,motif:6,process:['Despejar','Clear'],intention:['Despejo el espacio para lo que viene.','I clear a space for what comes next.']},
+ {name:['Shunguita','Shungite'],body:0x161719,vein:0x444647,light:0xaebdcf,rough:.62,kind:'fracture',note:.67,cycle:21,reach:0.62,motif:7,process:['Límites','Boundaries'],intention:['Pongo un límite al ruido.','I set a boundary against the noise.']}
 ];
 let mineralIndex=0;
 const mineralName=()=>minerals[mineralIndex].name[lang.value==='es'?0:1];
@@ -2271,15 +2271,19 @@ const bloomForms=[],particleForms=[];
 const dustUniforms={age:{value:0},gain:{value:0},tint:{value:new THREE.Color()},mode:{value:0},roomVisual};
 function mineralPath(index,a,t,band){
  const r=.07+t*(.29+band*.10);
+ // Artist's translation of the intentions, not physical properties of the stones.
  switch(index){
-  case 0:return [Math.cos(a)*r,t*.45+Math.sin(t*6+a)*.1,Math.sin(a)*r];
-  case 1:return [Math.cos(a+t*8)*r,t*.54,Math.sin(a+t*8)*r];
-  case 2:return [Math.cos(a+t*t*1.6)*r,t*(.43+band*.23),Math.sin(a+t*t*1.6)*r];
-  case 3:return [Math.cos(a)*r*(1+t*.9),Math.sin(a*3+t*9)*t*.29,Math.sin(a)*r*(1+t*.9)];
+  case 0:return [Math.cos(a)*r,t*.27+Math.sin(t*6+a)*.11+t*t*.21,Math.sin(a)*r];
+  case 1:return [Math.cos(a+t*2)*r,-t*(.21+band*.29),Math.sin(a+t*2)*r];
+  case 2:return [Math.cos(a+t*t*.60)*r*.61,t*(.20+band*.13),Math.sin(a+t*t*.60)*r*.61];
+  case 3:return [Math.cos(a)*r*.56,t*.5+Math.sin(t*5+band)*t*.035,Math.sin(a)*r*.56];
   case 4:return [Math.cos(a)*r*(.81+.22*Math.sin(t*19)),t*.29+Math.sin(t*18)*.07,Math.sin(a)*r];
-  case 5:return [Math.cos(a)*r,t*.34+band*.18,Math.sin(a)*r*(.9+.2*Math.cos(a*6))];
-  case 6:return [Math.cos(a+t*1.7)*r*.57,t*.72+band*.12,Math.sin(a+t*1.7)*r*.57];
-  default:return [Math.cos(a+t*4)*r*(1.17-.77*t*t),t*.42,Math.sin(a+t*4)*r*(1.17-.77*t*t)];
+  case 5:return [Math.cos(a)*r*(1+t*.59),t*.45+band*.12,Math.sin(a)*r*(1+t*.59)];
+  case 6:return [Math.cos(a+t*1.7)*r*.83,t*.53+band*.16,Math.sin(a+t*1.7)*r*.83];
+  default:{
+   const turn=.055+.37*Math.sin(t*Math.PI*.91),az=a+t*1.45;
+   return [Math.cos(az)*turn,t*.34,Math.sin(az)*turn];
+  }
  }
 }
 for(let mineral=0;mineral<8;mineral++){
@@ -2329,7 +2333,7 @@ const bloomDust=new THREE.Points(particleForms[0],new THREE.ShaderMaterial({
 }));
 bloomDust.frustumCulled=false;
 activeBloom.add(bloomDust);
-let bloomKind='weave';
+let bloomKind='weave',alchemyChosenAt=null,alchemyPulseSentAt=null;
 const bloomRing=new THREE.Mesh(new THREE.RingGeometry(.26,.275,48),new THREE.MeshBasicMaterial({
  color:0xe6b0ff,transparent:true,side:THREE.DoubleSide,depthWrite:false,fog:false
 }));
@@ -2519,9 +2523,9 @@ const myceliumUniforms={wave:{value:0},remaining:{value:0},resting:{value:0},fil
 const myceliumBranches=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.ShaderMaterial({
  uniforms:myceliumUniforms,transparent:true,depthWrite:false,side:THREE.DoubleSide,
  vertexShader:`
-  attribute float travel; uniform float filmTime; varying float path;
+  attribute float travel; attribute vec2 sprout; uniform float filmTime; varying float path; varying vec2 germ;
   void main(){
-   path=travel;
+   path=travel;germ=sprout;
    vec3 p=position;
    p.y+=.035*sin(position.x*3.3+position.z*2.4-filmTime*2.6);
    p.x+=.018*sin(position.z*2.9+filmTime*2.);
@@ -2529,7 +2533,7 @@ const myceliumBranches=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.Shade
   }
  `,
  fragmentShader:`
-  uniform float wave,remaining,roomVisual,resting,filmTime; varying float path;
+  uniform float wave,remaining,roomVisual,resting,filmTime; varying float path; varying vec2 germ;
   ${liquidGlassShader}
   void main(){
    float passed=smoothstep(-.15,.12,wave-path);
@@ -2541,7 +2545,12 @@ const myceliumBranches=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.Shade
    float flow=exp(-packet*packet);
    color=mix(color,vec3(.85,.77,1.),flow*.68);
    float veil=resting*(.22+.37*flow+roomVisual*.10)*(.72+.28*film.a);
-   gl_FragColor=vec4(color,max(veil,passed*remaining*(.12+.55*head+.19*echo+roomVisual*.10)));
+   // Staggered lateral shoots grow from existing junctions, even without input.
+   float sproutAge=fract(filmTime*.087+germ.y*.237);
+   float front=smoothstep(0.,.51,sproutAge)*1.13;
+   float grown=(1.-smoothstep(front-.05,front+.08,germ.x))*(1.-smoothstep(.66,.98,sproutAge));
+   float renewal=mix(1.,.09+.91*grown,step(.5,germ.y));
+   gl_FragColor=vec4(color,max(veil,passed*remaining*(.12+.55*head+.19*echo+roomVisual*.10))*renewal);
    #include <colorspace_fragment>
   }
  `
@@ -2609,7 +2618,7 @@ function prepareMycelium(source){
  roots[0].y=terrain(roots[0].x,roots[0].z)+.09;
  roots[1].y=Math.min(-.48,start.y-.14);
  roots[2].y=terrain(roots[2].x,roots[2].z)+.13;
- const positions=[],travel=[],indices=[],sparks=[],sparkTravel=[];
+ const positions=[],travel=[],indices=[],sparks=[],sparkTravel=[],sprout=[];
  const junctions=new Map();
  function junction(point){
   const key=point.toArray().map(value=>Math.round(value*10000)).join(',');
@@ -2617,7 +2626,7 @@ function prepareMycelium(source){
   return junctions.get(key);
  }
  let reach=0;
- function branch(from,to,offset,width,bend){
+ function branch(from,to,offset,width,bend,shoot=0){
   const a=from.clone().lerp(to,.35),b=from.clone().lerp(to,.72);
   a.y+=bend;b.y+=bend*.53;
   a.x+=bend*.55;b.z-=bend*.65;
@@ -2641,7 +2650,7 @@ function prepareMycelium(source){
     const vertex=p.clone().addScaledVector(frame.normals[i],Math.cos(angle)*radius)
      .addScaledVector(frame.binormals[i],Math.sin(angle)*radius);
     positions.push(...vertex.toArray());
-    travel.push(along);
+    travel.push(along);sprout.push(u,shoot);
     if(i<samples){
      const c=base+i*sides+j,d=base+i*sides+(j+1)%sides;
      indices.push(c,d,c+sides,d,d+sides,c+sides);
@@ -2659,18 +2668,19 @@ function prepareMycelium(source){
  const main=branch(start,roots[0],0,.019,.13);
  const trunk=branch(roots[0],roots[1],main.length,.017,.18);
  const deep=branch(roots[1],roots[2],main.length+trunk.length,.014,.12);
- branch(trunk.path.getPointAt(10/24),forward[0],main.length+trunk.length*10/24,.011,.24);
- branch(main.path.getPointAt(15/24),forward[1],main.length*15/24,.010,.09);
+ branch(trunk.path.getPointAt(10/24),forward[0],main.length+trunk.length*10/24,.011,.24,1);
+ branch(main.path.getPointAt(15/24),forward[1],main.length*15/24,.010,.09,2);
  const nearRoot=roots[0].clone().add(new THREE.Vector3(-.68,.15,.27));
- branch(roots[0],nearRoot,main.length,.010,.16);
- for(const [path,base] of [[trunk,main.length],[deep,main.length+trunk.length]]){
+ branch(roots[0],nearRoot,main.length,.010,.16,3);
+ for(const [path,base,phase] of [[trunk,main.length,4],[deep,main.length+trunk.length,5]]){
   const point=path.path.getPointAt(16/24);
   const tip=point.clone().add(new THREE.Vector3(-.37,-.08,-.36));
-  branch(point,tip,base+path.length*16/24,.008,.12);
+  branch(point,tip,base+path.length*16/24,.008,.12,phase);
  }
  const tubes=new THREE.BufferGeometry(),dots=new THREE.BufferGeometry();
  tubes.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
  tubes.setAttribute('travel',new THREE.Float32BufferAttribute(travel,1));
+ tubes.setAttribute('sprout',new THREE.Float32BufferAttribute(sprout,2));
  tubes.setIndex(indices);
  dots.setAttribute('position',new THREE.Float32BufferAttribute(sparks,3));
  dots.setAttribute('travel',new THREE.Float32BufferAttribute(sparkTravel,1));
@@ -2747,6 +2757,10 @@ function updateMycelium(now,show,dt){
  myceliumBranches.visible=myceliumTraffic.visible=show;
  if(!show){myceliumSparks.visible=false;return;}
  if(firstWeaveAt===null)showMyceliumGeometry(interactionNodes[0]);
+ // Selecting an intention nudges an existing junction. The network is already running.
+ if(alchemyChosenAt!==null&&alchemyChosenAt!==alchemyPulseSentAt){
+  stimulateMycelium(interactionNodes[0]);alchemyPulseSentAt=alchemyChosenAt;
+ }
  updateMyceliumTraffic(dt);
  const age=firstWeaveAt===null?Infinity:(now-firstWeaveAt)/1000;
  const active=age>=0&&age<5;
@@ -2812,7 +2826,7 @@ function animateBloom(now){
  activeBloom.scale.setScalar((.22+growth*.95)*(bloomKind==='preview'?.59:bloomKind==='portal'?1.20:1));
  dustUniforms.age.value=age;
  dustUniforms.gain.value=remaining*(bloomKind==='preview'?.53:.91);
- activeBloom.rotation.y=age*(bloomKind==='ritual'?1.1:bloomKind==='portal'?.25:.43);
+ activeBloom.rotation.y=age*(bloomKind==='portal'?.25:mineralIndex===2?.19:bloomKind==='ritual'?.78:.43);
  if(bloomKind==='ritual')activeBloom.scale.y*=1.32;
  bloomRing.rotation.x=bloomKind==='ritual'?-.62:-Math.PI/2;
  bloomMaterial.opacity=(.89+.11*Math.cos(age*3))*remaining;
@@ -3827,7 +3841,7 @@ function restartJourney(useMixedReality){
  forest.visible=true;
  mirrorRoot.visible=false;mirrorPlaced=false;
  instructionPanel.visible=false;instructionKey='';
- bloomNotice.visible=false;bloomNoticeStamp=null;
+ bloomNotice.visible=false;bloomNoticeStamp=null;alchemyChosenAt=null;
  clearMenu();
  resetJourneyPlacement();
 }
@@ -3878,7 +3892,7 @@ function selectAction(action,target){
  }
  if(isCrystalRitual()&&crystalMenuPlaced&&(action==='confirmMineral'||action==='advance')){
   guideMineralChosen=true;
-  pulseByVisitor=true;
+  pulseByVisitor=true;alchemyChosenAt=now;
   triggerBloom(obsidian.getWorldPosition(actionPosition),'ritual');
   encounterStart=now-fungiStart*1000;
  }
@@ -3995,17 +4009,18 @@ const narrationScript=[
   "We are part of its relationships."
  ]
 ];
+const thresholdNetwork=[13,19,'La red se mantiene renovando sus propios filamentos.','The network sustains itself by renewing its own threads.'];
 const thresholdScript=[
  [1,7,'Cada ser es un mundo que se hace a sí mismo.','Each living being sustains its own world.'],
  [7,13,'Antes del encuentro, reconoce tu propia presencia.','Before the encounter, notice your own presence.'],
- [13,19,'No vienes a dar vida a este universo.','You do not come here to give this universe life.'],
+ thresholdNetwork,
  [19,23.6,'Vienes a formar parte de sus vínculos.','You come to take part in its relationships.']
 ];
 const portalScript=[[2,9,"Hay vidas que perduran porque se rehacen.","Some lives endure because they keep remaking themselves."],[9,18,"Cada parte nace de una trama que ella misma ayuda a sostener.","Each part grows from a weave that it, in turn, helps sustain."],[18,26,"El encuentro deja huella. Lo vivo encuentra en sí cómo responder.","An encounter leaves a trace. A living being finds within itself how to respond."]];
-const fungiReflection=[79,84,"La red se mantiene renovando sus propios filamentos.","The network sustains itself by renewing its own threads."];
 const closingReflection=[[0.75,9,"La red sigue tejiéndose. Nosotros también somos seres del universo.","The network keeps weaving. We too are beings of the universe."],[10,19,"Tal vez estamos recordando que siempre fuimos parte de este universo.","Perhaps we are remembering we always belonged to this universe."]];
 const closingPortalReflection=[0.75,9,"Como esa figura, existimos al renovar lo que nos sostiene.","Like that figure, we exist by renewing what sustains us."];
-const voiceCueOrder=[...thresholdScript,...narrationScript,...portalScript,fungiReflection,...closingReflection,closingPortalReflection];
+// Each language shares the same original clip indices. The former threshold clip is not played.
+const voiceCueOrder=[...thresholdScript.slice(0,2),null,thresholdScript[3],...narrationScript,...portalScript,thresholdNetwork,...closingReflection,closingPortalReflection];
 const voiceCueIndex=new Map(voiceCueOrder.map((cue,index)=>[cue,index]));
 const voiceSpriteCuts={"es":[[0,2.577667],[2.677667,3.070125],[5.847792,2.343],[8.290792,2.343],[10.733792,1.745667],[12.579458,1.377917],[14.057375,2.961667],[17.119042,3.495],[20.714042,2.863542],[23.677583,2.492333],[26.269917,2.513667],[28.883583,2.620333],[31.603917,2.266625],[33.970542,1.809667],[35.880208,2.838917],[38.819125,4.796333],[43.715458,5.287],[50.132458,2.977],[53.209458,4.032167],[57.341625,3.887667],[61.329292,3.5445]],"en":[[0,2.737458],[2.837458,2.840042],[5.7775,2.889333],[8.766833,2.572833],[11.439667,1.88175],[13.421417,1.471167],[14.992583,4.687208],[19.779792,3.667917],[23.547708,2.761833],[26.409542,3.040875],[29.550417,2.366083],[32.0165,2.53925],[34.65575,2.550708],[37.306458,2.588],[39.994458,4.012],[44.106458,5.930708],[50.137167,5.623208],[57.200375,3.444042],[60.744417,4.140292],[64.984708,4.210958],[69.295667,4.189]]};
 const mirrorVoiceCuts={"es":[[0,2.3935],[2.4935,3.717958],[6.311458,3.793667]],"en":[[0,3.401583],[3.501583,4.458417],[8.06,4.968]]};
@@ -4050,7 +4065,7 @@ function loadNarrationTrack(key,retry){
 function narrationCue(inPortal,phase,elapsed,returned){
  if(inPortal)return portalScript.find(([start,end])=>elapsed>=start&&elapsed<end);
  const age=phase==='fungi'?elapsed-fungiStart:phase==='end'?elapsed-closingStart:elapsed;
- const script=phase==='encounter'?thresholdScript:phase==='fungi'?[...narrationScript,fungiReflection]:
+ const script=phase==='encounter'?thresholdScript:phase==='fungi'?narrationScript:
   phase==='end'?[returned?closingPortalReflection:closingReflection[0],closingReflection[1]]:[];
  return script.find(([start,end])=>age>=start&&age<end);
 }
@@ -4135,29 +4150,39 @@ const bloomSpark=new THREE.Mesh(new THREE.SphereGeometry(.009,7,4),new THREE.Mes
 }));
 bloomSpark.renderOrder=9.3;bloomSpark.position.z=.009;
 bloomNotice.add(bloomCard,bloomLabel,bloomSpark);scene.add(bloomNotice);bloomNotice.visible=false;
-let bloomNoticeStamp=null,bloomNoticeLanguage='';
+let bloomNoticeStamp=null,bloomNoticeLanguage='',bloomNoticeKey='';
 function updateBloomNotice(viewer,now){
- const age=firstWeaveAt===null?Infinity:(now-firstWeaveAt)/1000;
+ const weaveAge=firstWeaveAt===null?Infinity:(now-firstWeaveAt)/1000;
+ const response=weaveAge>=0&&weaveAge<5.8;
+ const stamp=response?firstWeaveAt:alchemyChosenAt;
+ const age=stamp===null?Infinity:(now-stamp)/1000;
  if(!viewer||mixedReality||mode!=='fungi'||portalOffered||age<0||age>=5.8){
   bloomNotice.visible=false;bloomNoticeStamp=null;return;
  }
  const {position,orientation}=viewer.transform;
- if(bloomNoticeStamp!==firstWeaveAt){
-  bloomNoticeStamp=firstWeaveAt;
+ if(bloomNoticeStamp!==stamp){
+  bloomNoticeStamp=stamp;
   bloomNotice.quaternion.set(orientation.x,orientation.y,orientation.z,orientation.w);
   bloomNoticeOrigin.set(.45,.29,-1.77).applyQuaternion(bloomNotice.quaternion);
   bloomNoticeOrigin.add(bloomNoticeLift.set(position.x,position.y,position.z));
  }
- if(bloomNoticeLanguage!==lang.value){
-  bloomNoticeLanguage=lang.value;
-  const es=lang.value==='es',map=bloomLabel.material.map,canvas=map.image,ctx=canvas.getContext('2d');
+ const key=response?'response':'intent-'+mineralIndex;
+ if(bloomNoticeLanguage!==lang.value||bloomNoticeKey!==key){
+  bloomNoticeLanguage=lang.value;bloomNoticeKey=key;
+  const es=lang.value==='es',i=es?0:1,mineral=minerals[mineralIndex];
+  const map=bloomLabel.material.map,canvas=map.image,ctx=canvas.getContext('2d');
+  const head=response?(es?'RESPUESTA DE LA RED':'NETWORK RESPONSE'):
+   (es?'ALQUIMIA · ':'ALCHEMY · ')+mineral.name[i].toUpperCase()+' · '+mineral.process[i].toUpperCase();
+  const line=response?(es?'Tu gesto cambió este brote.':'Your gesture changed this bloom.'):mineral.intention[i];
+  const next=response?(es?'La red sigue tejiendo sus propios hilos.':'The network keeps weaving its own threads.'):
+   (es?'Tu gesto cambia el pulso de la red.':'Your gesture changes the pulse of the network.');
   ctx.clearRect(0,0,640,150);ctx.textAlign='left';ctx.textBaseline='middle';
   ctx.font='700 24px "DM Sans", system-ui, sans-serif';ctx.fillStyle='#bff6e8';
-  ctx.fillText(es?'◇  RESPUESTA DE LA RED':'◇  NETWORK RESPONSE',29,28,555);
+  ctx.fillText('◇  '+head,29,28,555);
   ctx.fillStyle='#f3edf9';ctx.font='600 34px "DM Sans", system-ui, sans-serif';
-  ctx.fillText(es?'Tu gesto cambió este brote.':'Your gesture changed this bloom.',29,71,577);
+  ctx.fillText(line,29,71,577);
   ctx.fillStyle='#ded7ec';ctx.font='500 28px "DM Sans", system-ui, sans-serif';
-  ctx.fillText(es?'Otros se tejen y se renuevan solos.':'Others weave and renew themselves.',29,110,577);
+  ctx.fillText(next,29,110,577);
   map.needsUpdate=true;
  }
  const visible=smooth(age,0,.38)*(1-smooth(age,4.8,5.8));
@@ -4318,7 +4343,7 @@ function positionWorld(viewer){
 }
 function resetJourneyPlacement(){
  closingMenuReady=false;crystalMenuPlaced=false;watchStickActive=false;leftWatchPinchHeld=false;leftCrystalTriggerHeld=false;lastSelection=-Infinity;
- mode='menu';menuReady=true;menuPlaced=false;pinchingSources.clear();
+ mode='menu';menuReady=true;menuPlaced=false;alchemyChosenAt=alchemyPulseSentAt=null;pinchingSources.clear();
 }
 renderer.xr.addEventListener('sessionstart',()=>{
  standalonePortalEnding=false;
@@ -4387,7 +4412,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.89', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.90', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
