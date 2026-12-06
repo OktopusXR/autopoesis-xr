@@ -237,7 +237,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.91</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.92</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -4017,11 +4017,13 @@ const thresholdScript=[
  [19,23.6,'Vienes a formar parte de sus vínculos.','You come to take part in its relationships.']
 ];
 const portalScript=[[2,9,"Hay vidas que perduran porque se rehacen.","Some lives endure because they keep remaking themselves."],[9,18,"Cada parte nace de una trama que ella misma ayuda a sostener.","Each part grows from a weave that it, in turn, helps sustain."],[18,26,"El encuentro deja huella. Lo vivo encuentra en sí cómo responder.","An encounter leaves a trace. A living being finds within itself how to respond."]];
-const closingReflection=[[0.75,9,"La red sigue tejiéndose. Nosotros también somos seres del universo.","The network keeps weaving. We too are beings of the universe."],[10,19,"Tal vez estamos recordando que siempre fuimos parte de este universo.","Perhaps we are remembering we always belonged to this universe."]];
+const closingReflection=[[0.75,9,"La red sigue tejiéndose. Nosotros también somos seres del universo.","The network keeps weaving. We too are beings of the universe."]];
+const closingSpiralVoice=[10,14.3,...thresholdNetwork.slice(2)];
 const closingPortalReflection=[0.75,9,"Como esa figura, existimos al renovar lo que nos sostiene.","Like that figure, we exist by renewing what sustains us."];
 // Each language shares the same original clip indices. The former threshold clip is not played.
-const voiceCueOrder=[...thresholdScript.slice(0,2),null,thresholdScript[3],...narrationScript,...portalScript,thresholdNetwork,...closingReflection,closingPortalReflection];
+const voiceCueOrder=[...thresholdScript.slice(0,2),null,thresholdScript[3],...narrationScript,...portalScript,thresholdNetwork,...closingReflection,null,closingPortalReflection];
 const voiceCueIndex=new Map(voiceCueOrder.map((cue,index)=>[cue,index]));
+voiceCueIndex.set(closingSpiralVoice,voiceCueIndex.get(thresholdNetwork));
 const voiceSpriteCuts={"es":[[0,2.577667],[2.677667,3.070125],[5.847792,2.343],[8.290792,2.343],[10.733792,1.745667],[12.579458,1.377917],[14.057375,2.961667],[17.119042,3.495],[20.714042,2.863542],[23.677583,2.492333],[26.269917,2.513667],[28.883583,2.620333],[31.603917,2.266625],[33.970542,1.809667],[35.880208,2.838917],[38.819125,4.796333],[43.715458,5.287],[50.132458,2.977],[53.209458,4.032167],[57.341625,3.887667],[61.329292,3.5445]],"en":[[0,2.737458],[2.837458,2.840042],[5.7775,2.889333],[8.766833,2.572833],[11.439667,1.88175],[13.421417,1.471167],[14.992583,4.687208],[19.779792,3.667917],[23.547708,2.761833],[26.409542,3.040875],[29.550417,2.366083],[32.0165,2.53925],[34.65575,2.550708],[37.306458,2.588],[39.994458,4.012],[44.106458,5.930708],[50.137167,5.623208],[57.200375,3.444042],[60.744417,4.140292],[64.984708,4.210958],[69.295667,4.189]]};
 const mirrorVoiceCuts={"es":[[0,2.3935],[2.4935,3.717958],[6.311458,3.793667]],"en":[[0,3.401583],[3.501583,4.458417],[8.06,4.968]]};
 const portalVoiceTracks=new Map();
@@ -4066,7 +4068,7 @@ function narrationCue(inPortal,phase,elapsed,returned){
  if(inPortal)return portalScript.find(([start,end])=>elapsed>=start&&elapsed<end);
  const age=phase==='fungi'?elapsed-fungiStart:phase==='end'?elapsed-closingStart:elapsed;
  const script=phase==='encounter'?thresholdScript:phase==='fungi'?narrationScript:
-  phase==='end'?[returned?closingPortalReflection:closingReflection[0],closingReflection[1]]:[];
+  phase==='end'?[returned?closingPortalReflection:closingReflection[0],closingSpiralVoice]:[];
  return script.find(([start,end])=>age>=start&&age<end);
 }
 function stopPortalVoice(){
@@ -4189,14 +4191,15 @@ function updateBloomNotice(viewer,now){
  const response=weaveAge>=0&&weaveAge<5.8;
  const stamp=response?firstWeaveAt:alchemyChosenAt;
  const age=stamp===null?Infinity:(now-stamp)/1000;
- if(!viewer||mixedReality||mode!=='fungi'||portalOffered||age<0||age>=5.8){
+ const showFor=response?5.8:4.65;
+ if(!viewer||mixedReality||mode!=='fungi'||portalOffered||age<0||age>=showFor){
   bloomNotice.visible=false;bloomNoticeStamp=null;return;
  }
  const {position,orientation}=viewer.transform;
  if(bloomNoticeStamp!==stamp){
   bloomNoticeStamp=stamp;
   bloomNotice.quaternion.set(orientation.x,orientation.y,orientation.z,orientation.w);
-  bloomNoticeOrigin.set(.45,.29,-1.77).applyQuaternion(bloomNotice.quaternion);
+  bloomNoticeOrigin.set(response?.45:.68,response?.29:-.11,-1.77).applyQuaternion(bloomNotice.quaternion);
   bloomNoticeOrigin.add(bloomNoticeLift.set(position.x,position.y,position.z));
  }
  const key=response?'response':'intent-'+mineralIndex;
@@ -4218,7 +4221,7 @@ function updateBloomNotice(viewer,now){
   ctx.fillText(next,29,110,577);
   map.needsUpdate=true;
  }
- const visible=smooth(age,0,.38)*(1-smooth(age,4.8,5.8));
+ const visible=smooth(age,0,.38)*(1-smooth(age,showFor-1,showFor));
  bloomNotice.visible=visible>.001;
  bloomNoticeLift.set(0,.061*visible-.039,0).applyQuaternion(bloomNotice.quaternion);
  bloomNotice.position.copy(bloomNoticeOrigin).add(bloomNoticeLift);
@@ -4539,8 +4542,131 @@ function updateRootPassage(viewer,age){
 }
 const rootPhaseColor=new THREE.Color();
 
+
+// One spherical helix surrounding the visitor. No globe surface and no camera motion.
+const endingWorld=new THREE.Group();
+endingWorld.visible=false;
+scene.add(endingWorld);
+const endingAnchorQ=new THREE.Quaternion(),endingForward=new THREE.Vector3();
+const endingLineQ=new THREE.Quaternion(),endingLineOffset=new THREE.Vector3();
+const endingVoiceLine=[
+ 'La espiral termina. La red sigue renovando lo que la sostiene.',
+ 'The spiral ends. The network keeps renewing what sustains it.'
+];
+const endingLine=makeWristLabel('',1.73,.39,'600 58px "DM Sans", system-ui, sans-serif','#efe6ff');
+endingLine.position.set(0,-.31,-2.35);
+endingLine.material.opacity=0;endingLine.visible=false;endingLine.renderOrder=12;
+endingWorld.add(endingLine);
+const endingCoil=new THREE.Group();
+endingCoil.position.z=-.56;
+endingWorld.add(endingCoil);
+const spiralBackdropPixels=new Uint8Array([6,4,18,255]);
+const spiralBackdrop=new THREE.DataTexture(spiralBackdropPixels,1,1,THREE.RGBAFormat);
+spiralBackdrop.colorSpace=THREE.SRGBColorSpace;
+spiralBackdrop.needsUpdate=true;
+const endingCoilPath=new class extends THREE.Curve{
+ getPoint(u,target=new THREE.Vector3()){
+  const polar=.43+u*(Math.PI-.62),azimuth=u*Math.PI*2*4.10;
+  const latitude=Math.sin(polar);
+  return target.set(5.28*latitude*Math.sin(azimuth),6.20*Math.cos(polar)-.36,-5.28*latitude*Math.cos(azimuth));
+ }
+}();
+const endingCoilUniforms={front:{value:-.1},fade:{value:0},time:{value:0}};
+function endingCoilMesh(radius,halo){
+ const geometry=new THREE.TubeGeometry(endingCoilPath,292,radius,halo?6:9,false);
+ const material=new THREE.ShaderMaterial({
+  uniforms:{...endingCoilUniforms,halo:{value:halo?1:0}},
+  side:THREE.FrontSide,transparent:true,depthWrite:false,depthTest:true,
+  blending:halo?THREE.AdditiveBlending:THREE.NormalBlending,
+  vertexShader:`
+   varying vec2 tex;varying vec3 n,eye;
+   void main(){
+    tex=uv;vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);eye=-p.xyz;
+    gl_Position=projectionMatrix*p;
+   }`,
+  fragmentShader:`
+   uniform float front,fade,time,halo;varying vec2 tex;varying vec3 n,eye;
+   void main(){
+    if(tex.x>front+.028)discard;
+    float taper=smoothstep(0.,.035,tex.x)*(1.-.64*smoothstep(.975,1.,tex.x));
+    float growth=1.-smoothstep(front-.035,front+.025,tex.x);
+    float point=exp(-pow((tex.x-front)*37.,2.))*(1.-step(1.034,front));
+    float flow=pow(.5+.5*cos(tex.x*95.-time*2.3+tex.y*6.283),8.);
+    float sheen=pow(1.-abs(dot(normalize(n),normalize(eye))),1.25);
+    vec3 violet=vec3(.26,.18,.69),water=vec3(.21,.74,.64);
+    vec3 color=mix(violet,water,.24+.45*sin(tex.x*3.14159));
+    color=mix(color,vec3(.89,.97,1.),clamp(point*.72+flow*.35+sheen*.20,0.,1.));
+    float alpha=mix(.42+.27*sheen+flow*.21+point*.18,.10+.09*flow+.22*point,halo);
+    gl_FragColor=vec4(color,fade*taper*growth*alpha);
+    #include <colorspace_fragment>
+   }`
+ });
+ const mesh=new THREE.Mesh(geometry,material);
+ mesh.renderOrder=halo?3.65:3.66;
+ endingCoil.add(mesh);
+}
+endingCoilMesh(.108,true);
+endingCoilMesh(.045,false);
+let endingWorldAnchored=false,endingLineAnchored=false,endingLineLanguage='',endingTone=0;
+function resetEndingWorld(){
+ endingWorldAnchored=false;endingLineAnchored=false;endingTone=0;endingWorld.visible=false;endingLine.visible=false;
+}
+function updateEndingWorld(viewer,age){
+ endingWorld.visible=Boolean(viewer&&age>=0&&age<closingDuration);
+ if(!endingWorld.visible)return;
+ if(!endingWorldAnchored){
+  const {position,orientation}=viewer.transform;
+  endingAnchorQ.set(orientation.x,orientation.y,orientation.z,orientation.w);
+  endingForward.set(0,0,-1).applyQuaternion(endingAnchorQ);
+  endingWorld.rotation.y=endingForward.x*endingForward.x+endingForward.z*endingForward.z>.035
+   ?Math.atan2(-endingForward.x,-endingForward.z):0;
+  endingWorld.position.set(position.x,position.y,position.z);
+  endingWorld.updateMatrixWorld(true);
+  endingWorldAnchored=true;
+ }
+ endingCoil.rotation.y=-.02+age*.052;
+ endingCoilUniforms.front.value=1.04*smooth(age,.15,13.35);
+ endingCoilUniforms.fade.value=smooth(age,.15,1.2)*(1-smooth(age,14.2,18.75));
+ endingCoilUniforms.time.value=age;
+ const phraseFade=smooth(age,14.30,15.15)*(1-smooth(age,18.8,closingDuration));
+ endingLine.visible=phraseFade>.01;
+ endingLine.material.opacity=phraseFade;
+ if(endingLine.visible&&!endingLineAnchored){
+  // Meet the visitor where they ended up looking; never pull their gaze or camera.
+  const {position:p,orientation:q}=viewer.transform;
+  endingLineQ.set(q.x,q.y,q.z,q.w);
+  endingLineOffset.set(0,-.095,-2.35).applyQuaternion(endingLineQ);
+  endingLine.position.set(p.x,p.y,p.z).add(endingLineOffset);
+  endingWorld.worldToLocal(endingLine.position);
+  endingLine.quaternion.copy(endingWorld.quaternion).invert().multiply(endingLineQ);
+  endingLineAnchored=true;
+ }
+ if(endingLine.visible&&endingLineLanguage!==lang.value){
+  endingLineLanguage=lang.value;
+  const map=endingLine.material.map,ctx=map.image.getContext('2d');
+  const [first,...rest]=endingVoiceLine[lang.value==='es'?0:1].split('. ');
+  ctx.clearRect(0,0,640,150);ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillStyle='#f4edff';ctx.font='600 39px "DM Sans", system-ui, sans-serif';
+  ctx.fillText(first+'.',320,48,590);
+  ctx.fillStyle='#c5f5ec';ctx.font='500 31px "DM Sans", system-ui, sans-serif';
+  ctx.fillText(rest.join('. '),320,104,600);
+  map.needsUpdate=true;
+ }
+ // A quiet spatial signal at each pole, below narration.
+ if(soundtrack.enabled&&soundtrack.ctx?.state==='running'){
+  if(endingTone===0&&age>=.25&&age<1.15){
+   endingTone=1;
+   soundtrack.play(soundtrack.tone,.060,.79,-1,0,[endingCoil.localToWorld(endingCoilPath.getPoint(.005))]);
+  }
+  if(endingTone<2&&age>=12.72&&age<13.7){
+   endingTone=2;
+   soundtrack.play(soundtrack.pluck,.044,.76,-1,0,[endingCoil.localToWorld(endingCoilPath.getPoint(.98))]);
+  }
+ }
+}
+
 function resetJourneyPlacement(){
- resetRootPassage();
+ resetRootPassage();resetEndingWorld();
  closingMenuReady=false;crystalMenuPlaced=false;watchStickActive=false;leftWatchPinchHeld=false;leftCrystalTriggerHeld=false;lastSelection=-Infinity;
  mode='menu';menuReady=true;menuPlaced=false;alchemyChosenAt=alchemyPulseSentAt=null;pinchingSources.clear();
 }
@@ -4590,7 +4716,7 @@ renderer.setAnimationLoop((now,frame)=>{
   mixedReality=false;
   hasReturned=true;
   mode='end';
-  encounterStart=now-(closingStart+closingDuration)*1000;
+  encounterStart=now-closingStart*1000;
   mrTarget.visible=false;
   stopPortalVoice();
  }
@@ -4611,7 +4737,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.91', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.92', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -4639,7 +4765,9 @@ renderer.setAnimationLoop((now,frame)=>{
   if(next!==mode){mode=next;rebuildMenu();}
  }
  const nowPhase=isVR?mode:previewPhase;
- forest.visible=!mixedReality&&!standalonePortalEnding;
+ const spiralClosing=isVR&&!mixedReality&&mode==='end';
+ if(spiralClosing)scene.background=spiralBackdrop;
+ forest.visible=!mixedReality&&!standalonePortalEnding&&!spiralClosing;
  if(!mixedReality){
   const elapsed=isVR?storyTime:previewElapsed;
   updateForest(time,nowPhase,elapsed,fungiStart);
@@ -4660,13 +4788,15 @@ renderer.setAnimationLoop((now,frame)=>{
  animateBloom(now);
  updateMycelium(now,isVR&&!mixedReality&&mode==='fungi'&&!portalOffered,dt);
  menuRoot.visible=isVR&&menuPlaced;
- if(!isVR){rootPassage.visible=false;wristBracelet.visible=false;instructionPanel.visible=false;instructionKey='';focusDot.visible=false;resetControllerVisuals();firstWeaveLabel.visible=false;guideThread.visible=false;}
+ if(!isVR){endingWorld.visible=false;rootPassage.visible=false;wristBracelet.visible=false;instructionPanel.visible=false;instructionKey='';focusDot.visible=false;resetControllerVisuals();firstWeaveLabel.visible=false;guideThread.visible=false;}
  if(isVR){
   const reference=renderer.xr.getReferenceSpace(),sources=Array.from(session?.inputSources||[]);
   const viewer=frame&&reference?frame.getViewerPose(reference):null;
   if(!mixedReality&&mode==='fungi'&&!hasReturned&&!portalOffered)updateRootPassage(viewer,storyTime-fungiStart);
   else rootPassage.visible=false;
-  if(viewer&&mode==='end'&&!closingMenuReady&&(standalonePortalEnding||storyTime>=closingStart+closingDuration)){
+  if(spiralClosing)updateEndingWorld(viewer,storyTime-closingStart);
+  else endingWorld.visible=false;
+  if(viewer&&mode==='end'&&!closingMenuReady&&storyTime>=closingStart+closingDuration){
    positionMenuAnchor(viewer,.035);
    closingMenuReady=true;
    closingMenuAt=now;
@@ -4699,7 +4829,7 @@ renderer.setAnimationLoop((now,frame)=>{
     soundtrack.play(soundtrack.pluck,.12,1.42,-1,.20);
    }
   }
-  firstWeaveLabel.visible=!mixedReality&&mode==='fungi'&&firstWeaveAt===null&&storyTime-fungiStart<34&&Boolean(viewer);
+  firstWeaveLabel.visible=!mixedReality&&mode==='fungi'&&firstWeaveAt===null&&storyTime-fungiStart>=rootDuration&&storyTime-fungiStart<34&&Boolean(viewer);
   guideThread.visible=firstWeaveLabel.visible;
   guideThread.material.opacity=.42+.21*Math.sin(time*5.2);
   if(firstWeaveLabel.visible){const eye=viewer.transform.position;firstWeaveLabel.lookAt(weaveLook.set(eye.x,eye.y,eye.z));}
