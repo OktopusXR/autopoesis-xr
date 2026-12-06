@@ -237,7 +237,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.92</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.93</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -3978,12 +3978,7 @@ const narrationScript=[
   "En cada encuentro surgen otras posibilidades.",
   "Each encounter opens other possibilities."
  ],
- [
-  44,
-  49,
-  "Lo vivo cambia sin dejar de ser sí mismo.",
-  "The living changes while maintaining its organization."
- ],
+ null, // clip retained at its original audio offset; voiced now as rootSpoken
  [
   49,
   54,
@@ -4009,6 +4004,7 @@ const narrationScript=[
   "We are part of its relationships."
  ]
 ];
+const rootSpoken=[7.15,11.85,'Lo vivo cambia sin dejar de ser sí mismo.','The living changes while maintaining its organization.'];
 const thresholdNetwork=[13,19,'La red se mantiene renovando sus propios filamentos.','The network sustains itself by renewing its own threads.'];
 const thresholdScript=[
  [1,7,'Cada ser es un mundo que se hace a sí mismo.','Each living being sustains its own world.'],
@@ -4024,6 +4020,7 @@ const closingPortalReflection=[0.75,9,"Como esa figura, existimos al renovar lo 
 const voiceCueOrder=[...thresholdScript.slice(0,2),null,thresholdScript[3],...narrationScript,...portalScript,thresholdNetwork,...closingReflection,null,closingPortalReflection];
 const voiceCueIndex=new Map(voiceCueOrder.map((cue,index)=>[cue,index]));
 voiceCueIndex.set(closingSpiralVoice,voiceCueIndex.get(thresholdNetwork));
+voiceCueIndex.set(rootSpoken,4+5); // original Cosmo Fungi cue slot
 const voiceSpriteCuts={"es":[[0,2.577667],[2.677667,3.070125],[5.847792,2.343],[8.290792,2.343],[10.733792,1.745667],[12.579458,1.377917],[14.057375,2.961667],[17.119042,3.495],[20.714042,2.863542],[23.677583,2.492333],[26.269917,2.513667],[28.883583,2.620333],[31.603917,2.266625],[33.970542,1.809667],[35.880208,2.838917],[38.819125,4.796333],[43.715458,5.287],[50.132458,2.977],[53.209458,4.032167],[57.341625,3.887667],[61.329292,3.5445]],"en":[[0,2.737458],[2.837458,2.840042],[5.7775,2.889333],[8.766833,2.572833],[11.439667,1.88175],[13.421417,1.471167],[14.992583,4.687208],[19.779792,3.667917],[23.547708,2.761833],[26.409542,3.040875],[29.550417,2.366083],[32.0165,2.53925],[34.65575,2.550708],[37.306458,2.588],[39.994458,4.012],[44.106458,5.930708],[50.137167,5.623208],[57.200375,3.444042],[60.744417,4.140292],[64.984708,4.210958],[69.295667,4.189]]};
 const mirrorVoiceCuts={"es":[[0,2.3935],[2.4935,3.717958],[6.311458,3.793667]],"en":[[0,3.401583],[3.501583,4.458417],[8.06,4.968]]};
 const portalVoiceTracks=new Map();
@@ -4064,10 +4061,11 @@ function loadNarrationTrack(key,retry){
   console.warn('[Cosmo Fungi] '+url,error);
  });
 }
+const fungiVoicedCues=[rootSpoken,...narrationScript.filter(Boolean)];
 function narrationCue(inPortal,phase,elapsed,returned){
  if(inPortal)return portalScript.find(([start,end])=>elapsed>=start&&elapsed<end);
  const age=phase==='fungi'?elapsed-fungiStart:phase==='end'?elapsed-closingStart:elapsed;
- const script=phase==='encounter'?thresholdScript:phase==='fungi'?narrationScript:
+ const script=phase==='encounter'?thresholdScript:phase==='fungi'?fungiVoicedCues:
   phase==='end'?[returned?closingPortalReflection:closingReflection[0],closingSpiralVoice]:[];
  return script.find(([start,end])=>age>=start&&age<end);
 }
@@ -4390,12 +4388,15 @@ const rootDuration=11.6;
 const rootV=(x,y,z)=>new THREE.Vector3(x,y,z);
 const rootDown=new THREE.CatmullRomCurve3([
  rootV(-.18,-.05,-1.98),rootV(-.32,-.34,-1.87),rootV(-.03,-.73,-1.83),
- rootV(.27,-1.04,-1.98),rootV(.15,-1.34,-2.26)
+ rootV(.27,-1.16,-2.14),rootV(.42,-2.05,-2.71),rootV(-.35,-3.85,-3.5),
+ rootV(-1.2,-7.3,-5.5),rootV(-.16,-14,-9.1),rootV(2.4,-25,-15.4),rootV(2.2,-48,-29)
 ]);
 const rootUp=new THREE.CatmullRomCurve3([
  rootDown.getPointAt(0),rootV(-.04,.33,-2.11),rootV(-.18,.70,-2.27),
- rootV(.21,1.02,-2.49),rootV(.13,1.38,-2.66)
+ rootV(.21,1.17,-2.49),rootV(.39,2.1,-2.96),rootV(-.36,3.85,-3.55),
+ rootV(-.92,7.4,-5.2),rootV(.61,15,-9.4),rootV(2.2,28,-16),rootV(-1,48,-29)
 ]);
+for(const curve of [rootDown,rootUp]){curve.arcLengthDivisions=960;curve.updateArcLengths();}
 const rootJointMaterial=new THREE.MeshBasicMaterial({color:0xbaa6ee,transparent:true,
  opacity:0,depthWrite:false,blending:THREE.AdditiveBlending});
 const rootJoint=new THREE.Mesh(new THREE.SphereGeometry(.089,14,9),rootJointMaterial);
@@ -4403,13 +4404,86 @@ rootJoint.position.copy(rootDown.getPointAt(0));
 rootJoint.scale.set(.86,1.34,.86);
 rootJoint.rotation.z=-.30;
 rootJoint.renderOrder=3.4;rootPassage.add(rootJoint);
+const rootWords=[
+ ['En la naturaleza más que humana,','crecer no es ir en una sola dirección.','La raíz crece hacia arriba y hacia abajo.'],
+ ['In more-than-human nature,','growth does not go in just one direction.','The root grows both upward and downward.']
+];
+const rootWordsPanel=makeWristLabel('',1.42,.32,'500 37px "DM Sans", system-ui, sans-serif','#e4faf7');
+rootWordsPanel.position.set(.64,-.22,-1.90);
+rootWordsPanel.renderOrder=10.2;rootWordsPanel.visible=false;rootWordsPanel.material.opacity=0;
+rootPassage.add(rootWordsPanel);
+let rootWordsLanguage='';
+function updateRootWords(age){
+ const opacity=smooth(age,.99,1.62)*(1-smooth(age,6.15,7.1));
+ rootWordsPanel.visible=opacity>.01;
+ rootWordsPanel.material.opacity=opacity;
+ if(!rootWordsPanel.visible||lang.value===rootWordsLanguage)return;
+ rootWordsLanguage=lang.value;
+ const map=rootWordsPanel.material.map,ctx=map.image.getContext('2d');
+ ctx.clearRect(0,0,640,150);ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.shadowColor='rgba(6,4,16,.81)';ctx.shadowBlur=10;
+ const lines=rootWords[lang.value==='en'?1:0];
+ ctx.fillStyle='#e4faf7';ctx.font='500 38px "DM Sans", system-ui, sans-serif';
+ lines.forEach((line,i)=>ctx.fillText(line,320,35+39*i,610));
+ map.needsUpdate=true;
+}
+
+// Small light flecks track the same curves as the glass, not a second structure.
+function motionFlecks(path,uniforms,vortex=false){
+ const positions=[],spawn=[];
+ const total=vortex?256:128;
+ for(let i=0;i<total;i++){
+  const u=(i+.65)/total;
+  positions.push(...path.getPointAt(u).toArray());
+  spawn.push(u,((i*137)%total)/total);
+ }
+ const geometry=new THREE.BufferGeometry();
+ geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+ geometry.setAttribute('spawn',new THREE.Float32BufferAttribute(spawn,2));
+ const material=new THREE.ShaderMaterial({
+  uniforms:{...uniforms,vortex:{value:vortex?1:0}},transparent:true,depthWrite:false,
+  blending:THREE.AdditiveBlending,
+  vertexShader:`
+   attribute vec2 spawn;uniform float time,head,pulse,fade,vortex;varying float glint;varying float hue;
+   void main(){
+    float u=spawn.x,id=spawn.y;
+    float revealed=1.-smoothstep(head-.025,head+.085,u);
+    float crest=exp(-pow((u-pulse)*mix(9.,14.,vortex),2.));
+    float trail=exp(-max(head-u,0.)*mix(7.,11.,vortex));
+    float blink=pow(max(0.,sin(time*(2.5+id*4.)+id*51.)),2.4);
+    float spread=mix(.048,.15,vortex)*(.49+id*.86);
+    float swirl=time*.62+id*39.;
+    vec3 drift=vec3(cos(swirl)*spread,sin(swirl*1.19)*spread,sin(swirl)*spread);
+    vec4 p=modelViewMatrix*vec4(position+drift,1.);
+    gl_Position=projectionMatrix*p;
+    gl_PointSize=clamp((4.4+3.8*id+2.9*crest)/max(1.,-p.z*.72),1.1,8.);
+    float nearFade=1.-smoothstep(10.,41.,length(p.xyz));
+    glint=fade*nearFade*blink*mix(revealed,max(.40,revealed),vortex)*(.13+crest*.61+trail*.26);
+    hue=id;
+   }`,
+  fragmentShader:`
+   varying float glint,hue;
+   void main(){
+    float r=length(gl_PointCoord-.5)*2.;
+    if(r>1.)discard;
+    vec3 cold=vec3(.49,.96,.86),violet=vec3(.72,.61,1.);
+    float spot=exp(-r*r*5.3)*(1.-smoothstep(.58,1.,r));
+    gl_FragColor=vec4(mix(cold,violet,hue),spot*glint);
+    #include <colorspace_fragment>
+   }`
+ });
+ const points=new THREE.Points(geometry,material);
+ points.renderOrder=3.78;
+ return points;
+}
+
 const rootPassagePaths=[];
 function addRootPassagePath(path,{direction,delay=0,scale=1,branch=false}){
- const steps=branch?29:52,sides=branch?6:11;
+ const steps=branch?24:216,sides=branch?6:9;
  const tube=new THREE.TubeGeometry(path,steps,1,sides,false);
  const vertices=tube.getAttribute('position');
  const frames=path.computeFrenetFrames(steps,false);
- const radiusAt=u=>(.014+.076*Math.pow(1-u,.44))*(.88+.12*Math.sin(u*13+scale))*scale;
+ const radiusAt=u=>(.014+.076*Math.pow(1-u,.44)+(branch?0:.16*smooth(u,.045,.68)))*(.88+.12*Math.sin(u*43+scale))*scale;
  for(let i=0;i<=steps;i++){
   const u=i/steps,c=path.getPointAt(u),r=radiusAt(u);
   for(let j=0;j<=sides;j++){
@@ -4433,14 +4507,15 @@ function addRootPassagePath(path,{direction,delay=0,scale=1,branch=false}){
    varying vec2 tex;varying vec3 n,v;
    void main(){
     if(tex.x>head+.045)discard;
-    float grown=(1.-smoothstep(head-.06,head+.04,tex.x))*mix(smoothstep(0.,.09,tex.x),1.,sideBranch);
+    float grown=(1.-smoothstep(head-.06,head+.04,tex.x))*mix(smoothstep(0.,.006,tex.x),1.,sideBranch);
     float rim=pow(1.-abs(dot(normalize(n),normalize(v))),1.75);
     float rings=pow(.5+.5*cos(tex.y*43.+tex.x*21.-time*1.28),13.);
     float light=exp(-pow((tex.x-pulse)*9.,2.));
     float tip=exp(-pow((tex.x-head)*19.,2.))*(1.-step(1.045,head));
     vec3 color=mix(tint*.61,cold,rim*.58+light*.26);
     color=mix(color,vec3(.91,.97,1.),(light*.37+tip*.41)*(.65+.35*rim));
-    float alpha=fade*grown*(.16+rim*.43+rings*.17+light*.20+tip*.12)*(1.-.13*sideBranch);
+    float distanceFade=mix(1.-smoothstep(13.,45.,length(v)),1.,sideBranch);
+    float alpha=fade*grown*distanceFade*(.16+rim*.43+rings*.17+light*.20+tip*.12)*(1.-.13*sideBranch);
     gl_FragColor=vec4(color,alpha);
     #include <colorspace_fragment>
    }`
@@ -4465,37 +4540,43 @@ function addRootPassagePath(path,{direction,delay=0,scale=1,branch=false}){
  const inner=new THREE.LineSegments(fibers,new THREE.ShaderMaterial({
   uniforms,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
   vertexShader:`
-   attribute vec2 flow;varying vec2 along;
-   void main(){along=flow;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+   attribute vec2 flow;varying vec2 along;varying float depth;
+   void main(){along=flow;vec4 p=modelViewMatrix*vec4(position,1.);depth=length(p.xyz);gl_Position=projectionMatrix*p;}
   `,
   fragmentShader:`
-   uniform float time,head,pulse,fade;uniform vec3 tint,cold;varying vec2 along;
+   uniform float time,head,pulse,fade,sideBranch;uniform vec3 tint,cold;varying vec2 along;varying float depth;
    void main(){
     if(along.x>head+.024)discard;
     float grown=1.-smoothstep(head-.035,head+.024,along.x);
     float packet=exp(-pow((along.x-pulse+sin(along.y*11.)*.026)*10.,2.));
     float living=pow(.5+.5*sin(along.x*19.-time*3.4+along.y*5.),4.);
     vec3 color=mix(tint,cold,.43+.26*living);
-    gl_FragColor=vec4(color+(packet*.6)*vec3(1.),fade*grown*(.27+.27*living+.46*packet));
+    gl_FragColor=vec4(color+(packet*.6)*vec3(1.),fade*grown*mix(1.-smoothstep(13.,45.,depth),1.,sideBranch)*(.27+.27*living+.46*packet));
     #include <colorspace_fragment>
    }`
  }));
  inner.renderOrder=3.2;rootPassage.add(inner);
+ if(!branch)rootPassage.add(motionFlecks(path,uniforms));
  rootPassagePaths.push({direction,delay,branch,uniforms});
 }
 function branchOf(parent,join,knots){
  const origin=parent.getPointAt(join);
  return new THREE.CatmullRomCurve3([origin,...knots.map(([x,y,z])=>origin.clone().add(rootV(x,y,z)))]);
 }
+function addRootOffshoot(parent,direction,distance,knots,scale){
+ const u=distance/parent.getLength();
+ addRootPassagePath(branchOf(parent,u,knots),{direction,delay:u,scale,branch:true});
+}
 addRootPassagePath(rootDown,{direction:'down'});
-addRootPassagePath(branchOf(rootDown,.57,[[-.13,-.15,-.07],[-.32,-.28,-.10],[-.55,-.32,-.14]]),{direction:'down',delay:.58,scale:.53,branch:true});
-addRootPassagePath(branchOf(rootDown,.78,[[.19,-.04,-.10],[.32,-.10,-.22],[.63,-.15,-.28]]),{direction:'down',delay:.79,scale:.48,branch:true});
+addRootOffshoot(rootDown,'down',1.02,[[-.13,-.15,-.07],[-.32,-.28,-.10],[-.55,-.32,-.14]],.53);
+addRootOffshoot(rootDown,'down',2.36,[[.19,-.04,-.10],[.38,-.22,-.35],[.85,-.51,-.53]],.56);
+addRootOffshoot(rootDown,'down',5.3,[[-.3,-.45,-.12],[-1.1,-1.1,-.78],[-2.75,-2.95,-1.66]],.49);
 addRootPassagePath(rootUp,{direction:'up',scale:1.08});
-addRootPassagePath(branchOf(rootUp,.57,[[-.15,.08,.01],[-.31,.23,-.04],[-.62,.35,-.15]]),{direction:'up',delay:.58,scale:.62,branch:true});
-addRootPassagePath(branchOf(rootUp,.70,[[.11,.07,.07],[.30,.22,-.03],[.65,.28,-.20]]),{direction:'up',delay:.71,scale:.64,branch:true});
-addRootPassagePath(branchOf(rootUp,.92,[[.07,.11,.00],[.21,.25,-.11],[.41,.32,-.21]]),{direction:'up',delay:.93,scale:.49,branch:true});
+addRootOffshoot(rootUp,'up',1.31,[[-.15,.08,.01],[-.32,.27,-.16],[-.70,.52,-.23]],.64);
+addRootOffshoot(rootUp,'up',2.52,[[.11,.07,.07],[.34,.36,-.13],[.85,.70,-.32]],.60);
+addRootOffshoot(rootUp,'up',5.0,[[.22,.31,.00],[.62,1.12,-.48],[1.69,2.38,-1.32]],.52);
 function resetRootPassage(){
- rootOpeningAnchored=false;rootToneStage=0;rootPassage.visible=false;
+ rootOpeningAnchored=false;rootToneStage=0;rootPassage.visible=false;rootWordsPanel.visible=false;
 }
 function rootSoundPoint(curve,u){
  return rootPassage.localToWorld(curve.getPointAt(u));
@@ -4516,15 +4597,18 @@ function updateRootPassage(viewer,age){
   rootPassage.updateMatrixWorld(true);
   rootAccent.copy(rootBaseTint).lerp(rootPhaseColor.setHex(minerals[mineralIndex].light),.28);
  }
+ updateRootWords(age);
  const fade=smooth(age,.10,.8)*(1-smooth(age,9.3,rootDuration));
- const down=1.055*smooth(age,.10,3.62),up=1.055*smooth(age,5.58,9.05);
- const returnPulse=1.07-1.14*smooth(age,3.92,6.04);
+ const down=1.055*Math.pow(smooth(age,.10,6.35),1.8);
+ const up=1.055*Math.pow(smooth(age,.29,6.85),1.75);
+ const returnPulse=.32-.36*smooth(age,6.43,7.65);
+ const upperEcho=.96*Math.pow(smooth(age,7.03,10.7),1.8);
  rootJointMaterial.opacity=fade*(.14+.40*Math.exp(-Math.pow((age-5.92)*2.9,2)));
  rootJointMaterial.color.copy(rootAccent).lerp(rootColdTint,.35);
  for(const {direction,delay,branch,uniforms} of rootPassagePaths){
   const descending=direction==='down',growth=descending?down:up;
-  uniforms.head.value=branch?1.055*smooth(growth,delay,Math.min(delay+.31,1.048)):growth;
-  uniforms.pulse.value=descending?age<3.85?down:returnPulse:up-.018;
+  uniforms.head.value=branch?1.055*smooth(growth,delay,Math.min(delay+.06,1.048)):growth;
+  uniforms.pulse.value=descending?age<6.43?down:returnPulse:age<7.03?up-.018:upperEcho;
   if(branch)uniforms.pulse.value=growth<delay?-1:uniforms.head.value-.025;
   uniforms.fade.value=fade;
   uniforms.time.value=age;
@@ -4532,11 +4616,12 @@ function updateRootPassage(viewer,age){
  if(soundtrack.enabled&&soundtrack.ctx?.state==='running'){
   if(rootToneStage===0&&age>=.37&&age<1.65){
    rootToneStage=1;
-   soundtrack.play(soundtrack.breath,.069,.93,-1,0,[rootSoundPoint(rootDown,0),rootSoundPoint(rootDown,.38),rootSoundPoint(rootDown,1)]);
+   soundtrack.play(soundtrack.breath,.073,.89,-1,0,[rootSoundPoint(rootDown,0),rootSoundPoint(rootDown,.045),rootSoundPoint(rootDown,.12)]);
+   soundtrack.play(soundtrack.water,.045,1.18,-1,.53,[rootSoundPoint(rootUp,0),rootSoundPoint(rootUp,.045),rootSoundPoint(rootUp,.13)]);
   }
   if(rootToneStage<2&&age>=5.72&&age<6.70){
    rootToneStage=2;
-   soundtrack.play(soundtrack.pluck,.065,1.14,-1,0,[rootSoundPoint(rootDown,1),rootSoundPoint(rootDown,.14),rootSoundPoint(rootUp,.70)]);
+   soundtrack.play(soundtrack.pluck,.065,1.14,-1,0,[rootSoundPoint(rootDown,.09),rootSoundPoint(rootDown,.017),rootSoundPoint(rootUp,.10)]);
   }
  }
 }
@@ -4560,10 +4645,6 @@ endingWorld.add(endingLine);
 const endingCoil=new THREE.Group();
 endingCoil.position.z=-.56;
 endingWorld.add(endingCoil);
-const spiralBackdropPixels=new Uint8Array([6,4,18,255]);
-const spiralBackdrop=new THREE.DataTexture(spiralBackdropPixels,1,1,THREE.RGBAFormat);
-spiralBackdrop.colorSpace=THREE.SRGBColorSpace;
-spiralBackdrop.needsUpdate=true;
 const endingCoilPath=new class extends THREE.Curve{
  getPoint(u,target=new THREE.Vector3()){
   const polar=.43+u*(Math.PI-.62),azimuth=u*Math.PI*2*4.10;
@@ -4572,41 +4653,67 @@ const endingCoilPath=new class extends THREE.Curve{
  }
 }();
 const endingCoilUniforms={front:{value:-.1},fade:{value:0},time:{value:0}};
-function endingCoilMesh(radius,halo){
- const geometry=new THREE.TubeGeometry(endingCoilPath,292,radius,halo?6:9,false);
- const material=new THREE.ShaderMaterial({
-  uniforms:{...endingCoilUniforms,halo:{value:halo?1:0}},
-  side:THREE.FrontSide,transparent:true,depthWrite:false,depthTest:true,
-  blending:halo?THREE.AdditiveBlending:THREE.NormalBlending,
+// A flat glass ribbon rather than a solid ring: its face looks inward toward the visitor.
+function makeEndingRibbon(){
+ const positions=[],uvs=[],indices=[];
+ const center=new THREE.Vector3(),tangent=new THREE.Vector3(),across=new THREE.Vector3(),fromCenter=new THREE.Vector3();
+ const edge=new THREE.Vector3();
+ const samples=524,cross=6;
+ for(let i=0;i<=samples;i++){
+  const t=i/samples;
+  endingCoilPath.getPointAt(t,center);
+  endingCoilPath.getTangentAt(t,tangent);
+  fromCenter.copy(center);fromCenter.y+=.36;fromCenter.normalize();
+  across.crossVectors(tangent,fromCenter).normalize().applyAxisAngle(tangent,.17*Math.sin(t*39));
+  const width=(.12+.29*Math.pow(Math.sin(t*Math.PI),.44))*(.88+.12*Math.sin(t*66));
+  for(let j=0;j<=cross;j++){
+   const v=j/cross,crossing=v-.5;
+   edge.copy(center).addScaledVector(across,crossing*width)
+    .addScaledVector(fromCenter,Math.cos(crossing*Math.PI)*width*.13);
+   positions.push(edge.x,edge.y,edge.z);uvs.push(t,v);
+   if(i<samples&&j<cross){
+    const a=i*(cross+1)+j,b=a+1,c=a+cross+1;
+    indices.push(a,b,c,b,c+1,c);
+   }
+  }
+ }
+ const g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+ g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+ g.setIndex(indices);g.computeVertexNormals();
+ const m=new THREE.ShaderMaterial({
+  uniforms:endingCoilUniforms,side:THREE.DoubleSide,transparent:true,depthWrite:false,depthTest:true,
   vertexShader:`
    varying vec2 tex;varying vec3 n,eye;
    void main(){
-    tex=uv;vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);eye=-p.xyz;
-    gl_Position=projectionMatrix*p;
+    tex=uv;vec4 p=modelViewMatrix*vec4(position,1.);
+    n=normalize(normalMatrix*normal);eye=-p.xyz;gl_Position=projectionMatrix*p;
    }`,
   fragmentShader:`
-   uniform float front,fade,time,halo;varying vec2 tex;varying vec3 n,eye;
+   uniform float front,fade,time;varying vec2 tex;varying vec3 n,eye;
    void main(){
-    if(tex.x>front+.028)discard;
-    float taper=smoothstep(0.,.035,tex.x)*(1.-.64*smoothstep(.975,1.,tex.x));
-    float growth=1.-smoothstep(front-.035,front+.025,tex.x);
-    float point=exp(-pow((tex.x-front)*37.,2.))*(1.-step(1.034,front));
-    float flow=pow(.5+.5*cos(tex.x*95.-time*2.3+tex.y*6.283),8.);
+    float taper=smoothstep(0.,.019,tex.x)*(1.-smoothstep(.975,1.,tex.x));
+    float wake=1.-smoothstep(front-.075,front+.040,tex.x);
+    float point=exp(-pow((tex.x-front)*27.,2.))*(1.-step(1.032,front));
+    float threads=pow(.5+.5*cos(tex.y*35.+sin(tex.x*94.-time*2.)*2.),14.);
+    float travel=pow(.5+.5*cos(tex.x*86.-time*2.8+tex.y*6.283),6.);
     float sheen=pow(1.-abs(dot(normalize(n),normalize(eye))),1.25);
-    vec3 violet=vec3(.26,.18,.69),water=vec3(.21,.74,.64);
-    vec3 color=mix(violet,water,.24+.45*sin(tex.x*3.14159));
-    color=mix(color,vec3(.89,.97,1.),clamp(point*.72+flow*.35+sheen*.20,0.,1.));
-    float alpha=mix(.42+.27*sheen+flow*.21+point*.18,.10+.09*flow+.22*point,halo);
-    gl_FragColor=vec4(color,fade*taper*growth*alpha);
+    float rim=smoothstep(.33,.48,abs(tex.y-.5));
+    float softEdge=1.-smoothstep(.486,.5,abs(tex.y-.5));
+    vec3 violet=vec3(.35,.23,.68),water=vec3(.22,.76,.65);
+    vec3 color=mix(violet,water,.49+.34*sin(tex.x*23.+tex.y*1.3+time*.50));
+    color=mix(color,vec3(.86,.97,1.),clamp(point*.72+travel*.30+sheen*.16+rim*.21,0.,1.));
+    float alpha=fade*taper*softEdge*(.083+.071*rim+.044*threads+.048*sheen+(.087+.053*travel)*wake+point*.18);
+    gl_FragColor=vec4(color,alpha);
     #include <colorspace_fragment>
    }`
  });
- const mesh=new THREE.Mesh(geometry,material);
- mesh.renderOrder=halo?3.65:3.66;
- endingCoil.add(mesh);
+ const mesh=new THREE.Mesh(g,m);
+ mesh.renderOrder=3.66;
+ return mesh;
 }
-endingCoilMesh(.108,true);
-endingCoilMesh(.045,false);
+endingCoil.add(makeEndingRibbon(),motionFlecks(endingCoilPath,{...endingCoilUniforms,
+ head:endingCoilUniforms.front,pulse:endingCoilUniforms.front},true));
 let endingWorldAnchored=false,endingLineAnchored=false,endingLineLanguage='',endingTone=0;
 function resetEndingWorld(){
  endingWorldAnchored=false;endingLineAnchored=false;endingTone=0;endingWorld.visible=false;endingLine.visible=false;
@@ -4624,7 +4731,7 @@ function updateEndingWorld(viewer,age){
   endingWorld.updateMatrixWorld(true);
   endingWorldAnchored=true;
  }
- endingCoil.rotation.y=-.02+age*.052;
+ endingCoil.rotation.y=-.02+Math.PI*2*smooth(age,.07,17.82);
  endingCoilUniforms.front.value=1.04*smooth(age,.15,13.35);
  endingCoilUniforms.fade.value=smooth(age,.15,1.2)*(1-smooth(age,14.2,18.75));
  endingCoilUniforms.time.value=age;
@@ -4657,9 +4764,14 @@ function updateEndingWorld(viewer,age){
   if(endingTone===0&&age>=.25&&age<1.15){
    endingTone=1;
    soundtrack.play(soundtrack.tone,.060,.79,-1,0,[endingCoil.localToWorld(endingCoilPath.getPoint(.005))]);
+   soundtrack.play(soundtrack.breath,.052,1.07,-1,.34,[.01,.045,.105,.16].map(u=>endingCoil.localToWorld(endingCoilPath.getPoint(u))));
   }
-  if(endingTone<2&&age>=12.72&&age<13.7){
+  if(endingTone<2&&age>=6.2&&age<7.25){
    endingTone=2;
+   soundtrack.play(soundtrack.water,.052,.86,-1,0,[.40,.47,.54,.61].map(u=>endingCoil.localToWorld(endingCoilPath.getPoint(u))));
+  }
+  if(endingTone<3&&age>=12.72&&age<13.7){
+   endingTone=3;
    soundtrack.play(soundtrack.pluck,.044,.76,-1,0,[endingCoil.localToWorld(endingCoilPath.getPoint(.98))]);
   }
  }
@@ -4737,7 +4849,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.92', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.93', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -4766,8 +4878,8 @@ renderer.setAnimationLoop((now,frame)=>{
  }
  const nowPhase=isVR?mode:previewPhase;
  const spiralClosing=isVR&&!mixedReality&&mode==='end';
- if(spiralClosing)scene.background=spiralBackdrop;
- forest.visible=!mixedReality&&!standalonePortalEnding&&!spiralClosing;
+ // Keep the speculative habitat and its existing sky behind the transparent spiral.
+ forest.visible=!mixedReality&&(!standalonePortalEnding||spiralClosing);
  if(!mixedReality){
   const elapsed=isVR?storyTime:previewElapsed;
   updateForest(time,nowPhase,elapsed,fungiStart);
