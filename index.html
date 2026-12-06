@@ -217,7 +217,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.73</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.74</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -2518,12 +2518,33 @@ function pulseController(source,strength=.26,duration=60){
   result?.catch(()=>{});
  }catch{}
 }
+function selectLeftCrystal(frame,source,reference){
+ const hit=webXRHit(frame,source,reference);
+ const action=hit?.object.userData.action;
+ const target=action==='chooseMineral'||action==='advance'
+  ?hit.object
+  :menuButtons.find(button=>button.userData.action==='chooseMineral'&&button.userData.mineral===mineralIndex);
+ if(!target)return;
+ const previousSelection=lastSelection;
+ selectAction(target.userData.action,target);
+ if(lastSelection!==previousSelection)pulseController(source);
+}
 function onXRSelect(event){
  if(!menuReady||!menuPlaced||event.inputSource.hand||(mode==='obsidian'&&!crystalMenuPlaced))return;
+ if(!mixedReality&&mode==='obsidian'&&event.inputSource.handedness==='left'){
+  if(!leftCrystalTriggerHeld){
+   leftCrystalTriggerHeld=true;
+   selectLeftCrystal(event.frame,event.inputSource,renderer.xr.getReferenceSpace());
+  }
+  return;
+ }
  if(!applyXRRay(event.frame,event.inputSource,renderer.xr.getReferenceSpace()))return;
  const hit=rayHit(),previousSelection=lastSelection;
  fireFromRay(hit);
  if(lastSelection!==previousSelection)pulseController(event.inputSource);
+}
+function onXRSelectEnd(event){
+ if(event.inputSource.handedness==='left')leftCrystalTriggerHeld=false;
 }
 function textPanel(content,w,h,size=52,color='#D8D5CF',background=null){
  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=256;
@@ -2686,22 +2707,27 @@ function addCrystalSelector(){
  addLine(minerals[mineralIndex].process[es?0:1],0,.002,.156,.035,94,'#C1EBE1');
  addButton('advance',es?'Entrar a la red':'Enter the network',0,-.061,.16,.048);
 }
-let watchStickActive=true;
-function updateCrystalStick(sources){
- if(mixedReality||mode!=='obsidian'){
-  watchStickActive=true;return;
- }
+let watchStickDirection=0,leftCrystalTriggerHeld=false;
+function updateCrystalControls(sources,frame,reference){
  const left=sources.find(source=>source.handedness==='left'&&!source.hand&&source.gamepad);
- if(!left){watchStickActive=true;return;}
- const axes=left.gamepad?.axes;
- const x=axes?.length>=4?axes[2]:axes?.[0]||0;
- if(Math.abs(x)<.24)watchStickActive=false;
- else if(Math.abs(x)>.64&&!watchStickActive){
-  watchStickActive=true;
-  const previousSelection=lastSelection;
-  selectAction('stepMineral',Math.sign(x));
-  if(lastSelection!==previousSelection)pulseController(left,.20,45);
+ const trigger=left?.gamepad.buttons?.[0];
+ const down=Boolean(trigger&&(trigger.pressed||trigger.value>(leftCrystalTriggerHeld ? .34 : .62)));
+ if(!left||mixedReality||mode!=='obsidian'||!crystalMenuPlaced||!menuReady||!menuPlaced){
+  watchStickDirection=0;
+  leftCrystalTriggerHeld=down;
+  return;
  }
+ const axes=left.gamepad.axes;
+ const x=Number((axes?.length>=4?axes[2]:axes?.[0])??0);
+ if(Math.abs(x)<.24)watchStickDirection=0;
+ else if(Math.abs(x)>=.56&&Math.sign(x)!==watchStickDirection){
+  watchStickDirection=Math.sign(x);
+  selectAction('stepMineral',watchStickDirection);
+  pulseController(left,.20,45);
+ }
+ if(down&&!leftCrystalTriggerHeld)selectLeftCrystal(frame,left,reference);
+ // Some runtimes expose only selectstart. Don't undo its latch without button data.
+ if(trigger)leftCrystalTriggerHeld=down;
 }
 function addPortalInvitation(){
  const lens=new THREE.Mesh(new THREE.CircleGeometry(.31,64),new THREE.ShaderMaterial({
@@ -2795,7 +2821,11 @@ function closePortal(now){
  rebuildMenu();
 }
 function selectAction(action,target){
- const now=performance.now();if(now-lastSelection<460)return;lastSelection=now;
+ const now=performance.now();
+ if(action!=='stepMineral'){
+  if(now-lastSelection<460)return;
+  lastSelection=now;
+ }
  if(mode==='obsidian'&&(action==='stepMineral'||(action==='chooseMineral'&&target))){
   guideMineralChosen=true;
   chooseMineral(action==='stepMineral'?mineralIndex+target:target.userData.mineral);
@@ -3116,6 +3146,9 @@ function guideSteps(key,input,language){
  const select=selectionSteps[input][i];
  switch(key){
   case 'choose':
+   if(input==='controller')return es
+    ?['Mueve el joystick izquierdo para cambiar.','Confirma con el gatillo izquierdo.','También puedes apuntar a un cristal.']
+    :['Move the left stick to switch crystals.','Confirm with the left trigger.','You can also point at a crystal.'];
    return input==='waiting'?select:[es?'Elige un cristal en el selector frente a ti.':'Choose a crystal on the selector in front of you.',...select];
   case 'enter':
    return input==='waiting'?select:[es?'Busca «Entrar a la red» en el selector.':'Find “Enter the network” on the selector.',...select];
@@ -3239,12 +3272,12 @@ renderer.xr.addEventListener('sessionstart',()=>{
  landing.hidden=true;
  $('previewControls').hidden=true;
  previewPhase='menu';
- closingMenuReady=false;crystalMenuPlaced=false;watchStickActive=true;lastSelection=-Infinity;
+ closingMenuReady=false;crystalMenuPlaced=false;watchStickDirection=0;leftCrystalTriggerHeld=false;lastSelection=-Infinity;
  mode='menu';menuReady=true;menuPlaced=false;pinchHeld=false;
 });
 renderer.xr.addEventListener('sessionend',()=>{
  const finished=mode==='end'&&closingMenuReady;
- closingMenuReady=false;crystalMenuPlaced=false;watchStickActive=true;
+ closingMenuReady=false;crystalMenuPlaced=false;watchStickDirection=0;leftCrystalTriggerHeld=false;
  stopPortalVoice();
  enteringVR=false;
  roomLightProbe=null;
@@ -3293,7 +3326,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.73', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.74', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -3405,7 +3438,7 @@ renderer.setAnimationLoop((now,frame)=>{
    menuRoot.position.copy(anchoredMenuPosition);
    menuRoot.quaternion.copy(anchoredMenuRotation);
   }
-  updateCrystalStick(sources);
+  updateCrystalControls(sources,frame,reference);
   let pointedHit;
   for(const source of sources){
    pointedHit ||= webXRHit(frame,source,reference);
@@ -3506,9 +3539,11 @@ async function enterImmersive(kind,standaloneMR=false){
   const newSession=await navigator.xr.requestSession(kind,{optionalFeatures});
   session=newSession;
   newSession.addEventListener('selectstart',onXRSelect);
+  newSession.addEventListener('selectend',onXRSelectEnd);
   newSession.addEventListener('select',onXRVoiceActivation);
   newSession.addEventListener('end',()=>{
    newSession.removeEventListener('selectstart',onXRSelect);
+   newSession.removeEventListener('selectend',onXRSelectEnd);
    newSession.removeEventListener('select',onXRVoiceActivation);
   },{once:true});
   await renderer.xr.setSession(newSession);
