@@ -30,8 +30,17 @@ button:focus-visible,a:focus-visible{outline:3px solid #D7A25C;outline-offset:3p
 #status{font-size:13px;color:#e9cfaa;min-height:22px;margin:11px 0}
 .foot{font-size:12px;color:#abb3ae;letter-spacing:.05em;margin-top:21px}
 a{color:#d2d9d7}
-#about{margin-top:18px;padding:17px 20px;max-width:670px;background:#151d1cee;border:1px solid #67726766;border-radius:12px;color:#d1d7d1}
-#about[hidden]{display:none}
+#about{margin-top:18px;max-width:670px;background:#151d1cee;border:1px solid #67726799;border-radius:12px;color:#e2e3df}
+#about summary{padding:12px 16px;min-height:44px;cursor:pointer;font-weight:650}
+#about summary:focus-visible{outline:3px solid #D7A25C;outline-offset:3px}
+.about-body{padding:0 16px 16px}
+.about-body h2{font-size:1rem;margin:1rem 0 .35rem;color:#EBD1BF}
+.about-body p{margin:.25rem 0 .8rem}
+.author-links{display:flex;flex-wrap:wrap;gap:8px 16px}
+.author-links a{display:inline-flex;align-items:center;min-height:44px}
+#experienceFormat{font-size:.93rem;letter-spacing:.065em;color:#e6d0c6;margin:0 0 8px}
+#journeyHint{max-width:54ch}
+
 @media(max-height:600px){.layout{max-height:94vh;overflow-y:auto}h1{font-size:clamp(36px,8vh,65px);margin:9px 0}.lede{margin-bottom:15px}}
 
 /* The cover and the vestibule share palette and type. */
@@ -113,8 +122,9 @@ canvas.webgl{touch-action:none}
  <div class="layout">
   <div class="eyebrow">OKTOPUS ART STUDIO</div>
   <h1>Autopoesis<span class="subtitle">Cosmo Fungi</span></h1>
+  <p id="experienceFormat">EXPERIENCIA WEBXR PARA META QUEST</p>
   <p class="lede" id="tagline">Recordar que somos del universo.</p>
-  <p id="journeyHint">La red ya estaba activa antes de tu llegada. Mira alrededor y, si quieres, entra en relación con su red.</p>
+  <p id="journeyHint">Explora una red viva que se rehace a sí misma, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela.</p>
   <details id="questGuide">
    <summary id="questGuideTitle">Abrir en Meta Quest con QR</summary>
    <div class="quest-guide-body">
@@ -148,7 +158,24 @@ canvas.webgl{touch-action:none}
    <button id="previewBtn" type="button" disabled>EXPERIENCIA 360°</button>
   </div>
   <p id="status" role="status">Cargando la escena y el acceso a VR…</p>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.55</span></p>
+  <details id="about">
+   <summary id="aboutTitle">Sobre la obra</summary>
+   <section class="about-body" aria-labelledby="aboutTitle">
+    <h2 id="aboutTheme">La obra</h2>
+    <p id="aboutThemeText">Cosmo Fungi imagina una red micelial que se sostiene al renovarse. Tus gestos cambian por un momento cómo circulan la luz y el sonido. La red conserva su propio ritmo.</p>
+    <h2 id="aboutAuthor">Autor</h2>
+    <p id="aboutAuthorText">Ricardo P. Tapia Fernández es un artista tecnocreativo chileno y fundador de Oktopus Art Studio. Su práctica reúne arte, ciencia y tecnología a través del movimiento, la luz y el sonido.</p>
+    <h2 id="aboutTech">Tecnologías</h2>
+    <p id="aboutTechText">La obra funciona en Meta Quest Browser mediante WebXR y Three.js. Combina realidad virtual, realidad mixta con el entorno visible, seguimiento de manos, mandos con vibración compatible, sonido espacial y narración bilingüe.</p>
+    <nav aria-label="Enlaces del autor" id="authorLinks" class="author-links">
+     <a href="https://oktopus.tv/" id="authorWebsite">Sitio web</a>
+     <a href="https://www.instagram.com/oktopus.art/">Instagram</a>
+     <a href="https://www.youtube.com/watch?v=PlaUGB17ad8" id="authorVideo">YouTube · Entrevista</a>
+     <a href="https://cl.linkedin.com/in/oktopus">LinkedIn</a>
+    </nav>
+   </section>
+  </details>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.56</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -233,7 +260,22 @@ function refreshDOM(){
  document.documentElement.lang=lang.value;
  const guideText=questGuideCopy[lang.value];
  ['questGuideTitle','questStep1','questStep2','questStep3','questStep4','questStep5','questFallback','questExpectTitle','questExpect'].forEach((id,index)=>{$(id).textContent=guideText[index]});
- $('journeyHint').textContent=lang.value==='es'?'La red ya estaba activa antes de tu llegada. Mira alrededor y, si quieres, entra en relación con su red.':'The network was already active before you arrived. Look around and, if you wish, interact with its network.';
+ const aboutCopy={
+  experienceFormat:['EXPERIENCIA WEBXR PARA META QUEST','WEBXR EXPERIENCE FOR META QUEST'],
+  journeyHint:['Explora una red viva que se rehace a sí misma, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela.','Explore a living network that keeps remaking itself, inspired by Humberto Maturana and Francisco Varela’s concept of autopoiesis.'],
+  aboutTitle:['Sobre la obra','About the work'],
+  aboutTheme:['La obra','The work'],
+  aboutThemeText:['Cosmo Fungi imagina una red micelial que se sostiene al renovarse. Tus gestos cambian por un momento cómo circulan la luz y el sonido. La red conserva su propio ritmo.','Cosmo Fungi imagines a mycelial network that sustains itself through renewal. Your gestures briefly change the paths of light and sound. The network keeps its own rhythm.'],
+  aboutAuthor:['Autor','Artist'],
+  aboutAuthorText:['Ricardo P. Tapia Fernández es un artista tecnocreativo chileno y fundador de Oktopus Art Studio. Su práctica reúne arte, ciencia y tecnología a través del movimiento, la luz y el sonido.','Ricardo P. Tapia Fernández is a Chilean creative technologist, artist and founder of Oktopus Art Studio. His practice brings art, science and technology together through movement, light and sound.'],
+  aboutTech:['Tecnologías','Technology'],
+  aboutTechText:['La obra funciona en Meta Quest Browser mediante WebXR y Three.js. Combina realidad virtual, realidad mixta con el entorno visible, seguimiento de manos, mandos con vibración compatible, sonido espacial y narración bilingüe.','The work runs in Meta Quest Browser with WebXR and Three.js. It combines virtual reality, mixed reality with passthrough, hand tracking, compatible controller haptics, spatial sound and bilingual narration.'],
+  authorWebsite:['Sitio web','Website'],
+  authorVideo:['YouTube · Entrevista','YouTube · Interview']
+ };
+ const aboutLanguage=lang.value==='es'?0:1;
+ for(const [id,labels] of Object.entries(aboutCopy))$(id).textContent=labels[aboutLanguage];
+ $('authorLinks').setAttribute('aria-label',aboutLanguage===0?'Enlaces del autor':'Artist links');
  $('tagline').textContent=t().tagline;enter.textContent=t().enter;
  $('langLabel').textContent=t().language;$('subsLabel').textContent=t().subtitles;
  const spanish=lang.value==='es';
@@ -448,7 +490,7 @@ class CosmoSound {
   source.connect(gain);
   let panner;
   if(trajectory){
-   const [from,to]=trajectory;
+   const [from]=trajectory;
    const start=this.ctx.currentTime+delay;
    const end=start+buffer.duration/rate;
    panner=this.ctx.createPanner();
@@ -458,7 +500,9 @@ class CosmoSound {
     for(const axis of ['x','y','z']){
      const param=panner['position'+axis.toUpperCase()];
      param.setValueAtTime(from[axis],start);
-     param.linearRampToValueAtTime(to[axis],end);
+     for(let i=1;i<trajectory.length;i++){
+      param.linearRampToValueAtTime(trajectory[i][axis],start+(end-start)*i/(trajectory.length-1));
+     }
     }
    }else panner.setPosition(from.x,from.y,from.z);
    gain.connect(panner).connect(this.master);
@@ -1607,7 +1651,7 @@ const interactionNodes=[[-.14,-.34,-1.48],[1.36,-.38,-1.16],[.90,-.45,1.46]].map
  forest.add(node);
  return node;
 });
-const myceliumUniforms={wave:{value:0},remaining:{value:0},roomVisual};
+const myceliumUniforms={wave:{value:0},remaining:{value:0},resting:{value:0},roomVisual};
 const myceliumBranches=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.ShaderMaterial({
  uniforms:myceliumUniforms,transparent:true,depthWrite:false,side:THREE.DoubleSide,
  vertexShader:`
@@ -1615,13 +1659,14 @@ const myceliumBranches=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.Shade
   void main(){path=travel;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
  `,
  fragmentShader:`
-  uniform float wave,remaining,roomVisual; varying float path;
+  uniform float wave,remaining,roomVisual,resting; varying float path;
   void main(){
    float passed=smoothstep(-.15,.12,wave-path);
    float head=exp(-pow((wave-path)*4.,2.));
    float echo=exp(-pow((wave-path-.68)*3.2,2.));
    vec3 color=mix(vec3(.32,.20,.64),vec3(.71,1.,.92),clamp(head+echo*.44,0.,1.));
-   gl_FragColor=vec4(color,passed*remaining*(.12+.55*head+.19*echo+roomVisual*.10));
+   float veil=resting*(.08+roomVisual*.10)*(.82+.18*cos(path*3.));
+   gl_FragColor=vec4(color,max(veil,passed*remaining*(.12+.55*head+.19*echo+roomVisual*.10)));
    #include <colorspace_fragment>
   }
  `
@@ -1649,12 +1694,17 @@ const myceliumSparks=new THREE.Points(new THREE.BufferGeometry(),new THREE.Shade
 myceliumBranches.visible=myceliumSparks.visible=false;
 forest.add(myceliumBranches,myceliumSparks);
 const myceliumGeometryCache=new Map();
-const myceliumSoundFrom=new THREE.Vector3(),myceliumSoundTo=new THREE.Vector3();
+const myceliumSoundPositions=Array.from({length:4},()=>new THREE.Vector3());
 function prepareMycelium(source){
  if(myceliumGeometryCache.has(source))return myceliumGeometryCache.get(source);
  const start=source.position;
- const destinations=[...interactionNodes.filter(node=>node!==source).map(node=>node.position),
-  ...nodes.slice().sort((a,b)=>a.distanceToSquared(start)-b.distanceToSquared(start)).slice(0,3)];
+ const otherNodes=interactionNodes.filter(node=>node!==source).map(node=>node.position);
+ const forward=otherNodes.slice().sort((a,b)=>a.z-b.z);
+ const roots=[new THREE.Vector3(start.x-.57,0,start.z-.74),new THREE.Vector3(start.x+.92,0,start.z-1.62),
+  new THREE.Vector3(start.x-.91,0,start.z-2.25)];
+ roots[0].y=terrain(roots[0].x,roots[0].z)+.09;
+ roots[1].y=Math.min(-.48,start.y-.14);
+ roots[2].y=terrain(roots[2].x,roots[2].z)+.13;
  const positions=[],travel=[],indices=[],sparks=[],sparkTravel=[];
  let reach=0;
  function branch(from,to,offset,width,bend){
@@ -1689,44 +1739,55 @@ function prepareMycelium(source){
   reach=Math.max(reach,offset+length);
   return {path,length};
  }
- destinations.forEach((destination,index)=>{
-  const main=branch(start,destination,0,.020,.23+(index%3)*.072);
-  for(const [j,u] of [.38,.66].entries()){
-   const root=main.path.getPointAt(u);
-   const direction=(index+j)%2?1:-1;
-   const tip=root.clone().add(new THREE.Vector3(direction*(.30+j*.17),.15+j*.14,.21-direction*.28));
-   branch(root,tip,main.length*u,.011,.09);
-  }
- });
+ const main=branch(start,roots[0],0,.019,.13);
+ const trunk=branch(roots[0],roots[1],main.length,.017,.18);
+ const deep=branch(roots[1],roots[2],main.length+trunk.length,.014,.12);
+ branch(trunk.path.getPointAt(.41),forward[0],main.length+trunk.length*.41,.011,.24);
+ branch(main.path.getPointAt(.62),forward[1],main.length*.62,.010,.09);
+ const nearRoot=roots[0].clone().add(new THREE.Vector3(-.68,.15,.27));
+ branch(roots[0],nearRoot,main.length,.010,.16);
+ for(const [path,base] of [[trunk,main.length],[deep,main.length+trunk.length]]){
+  const point=path.path.getPointAt(.68);
+  const tip=point.clone().add(new THREE.Vector3(-.37,-.08,-.36));
+  branch(point,tip,base+path.length*.68,.008,.12);
+ }
  const tubes=new THREE.BufferGeometry(),dots=new THREE.BufferGeometry();
  tubes.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
  tubes.setAttribute('travel',new THREE.Float32BufferAttribute(travel,1));
  tubes.setIndex(indices);
  dots.setAttribute('position',new THREE.Float32BufferAttribute(sparks,3));
  dots.setAttribute('travel',new THREE.Float32BufferAttribute(sparkTravel,1));
- const result={tubes,dots,reach,soundDestination:destinations[0]};
+ const result={tubes,dots,reach,soundPath:roots};
  myceliumGeometryCache.set(source,result);
  return result;
 }
 let activeMycelium=null;
+function showMyceliumGeometry(node){
+ const geometry=prepareMycelium(node);
+ if(activeMycelium!==geometry){
+  activeMycelium=geometry;
+  myceliumBranches.geometry=geometry.tubes;
+  myceliumSparks.geometry=geometry.dots;
+ }
+}
 function startMycelium(node,now){
- activeMycelium=prepareMycelium(node);
- myceliumBranches.geometry=activeMycelium.tubes;
- myceliumSparks.geometry=activeMycelium.dots;
+ showMyceliumGeometry(node);
  if(soundtrack.enabled&&soundtrack.ctx?.state==='running'){
-  forest.localToWorld(myceliumSoundFrom.copy(node.position));
-  forest.localToWorld(myceliumSoundTo.copy(activeMycelium.soundDestination));
+  [node.position,...activeMycelium.soundPath].forEach((point,i)=>forest.localToWorld(myceliumSoundPositions[i].copy(point)));
   const narrated=narrationCue(false,'fungi',(now-encounterStart)/1000,hasReturned);
-  soundtrack.play(soundtrack.myceliumChime,narrated?.14:.30,1,0,0,[myceliumSoundFrom,myceliumSoundTo]);
+  soundtrack.play(soundtrack.myceliumChime,narrated?.14:.30,1,0,0,myceliumSoundPositions);
  }
 }
 function updateMycelium(now,show){
+ myceliumBranches.visible=show;
+ if(!show){myceliumSparks.visible=false;return;}
+ if(firstWeaveAt===null)showMyceliumGeometry(interactionNodes[0]);
  const age=firstWeaveAt===null?Infinity:(now-firstWeaveAt)/1000;
- const visible=Boolean(show&&activeMycelium&&age>=0&&age<5);
- myceliumBranches.visible=myceliumSparks.visible=visible;
- if(!visible)return;
- myceliumUniforms.wave.value=age*(activeMycelium.reach+.8)/3.4;
- myceliumUniforms.remaining.value=1-smooth(age,3.4,5);
+ const active=age>=0&&age<5;
+ myceliumSparks.visible=active;
+ myceliumUniforms.resting.value=.60;
+ myceliumUniforms.wave.value=active?age*(activeMycelium.reach+.8)/3.4:-5;
+ myceliumUniforms.remaining.value=active?1-smooth(age,3.4,5):0;
 }
 const mrTarget=new THREE.Mesh(nodeShape,new THREE.MeshBasicMaterial({color:0xbafcf0,transparent:true,opacity:.9}));
 mrTarget.visible=false;scene.add(mrTarget);
@@ -2986,7 +3047,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.55', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.56', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -3031,7 +3092,7 @@ renderer.setAnimationLoop((now,frame)=>{
    node.rotation.y=time*.59+i;
    const woven=node.userData.woven;
    node.material.color.setHex(woven?0xe9b8ff:0x95ecd9).multiplyScalar(.7+.3*roomContrast);
-   const guide=i===0&&firstWeaveAt===null?1.25:1;
+   const guide=i===0&&firstWeaveAt===null?1.08:1;
    node.scale.setScalar(guide*(woven?1.28:1)+.17*Math.sin(time*2.7+i));
   }
  }
