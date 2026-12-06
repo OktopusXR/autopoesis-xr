@@ -217,7 +217,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.76</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.77</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -3067,12 +3067,12 @@ subtitlePanel.visible=false;
 scene.add(subtitlePanel);
 const subtitlePosition=new THREE.Vector3(),subtitleOrientation=new THREE.Quaternion();
 let subtitlePhrase='';
-function paintSubtitle(phrase,closing=false){
+function paintSubtitle(phrase){
  const ctx=subtitleContext;
  ctx.clearRect(0,0,1024,190);
  let lines,fontSize=57;
  do{
-  ctx.font=(closing?'700 ':'600 ')+fontSize+'px "DM Sans",system-ui,sans-serif';
+  ctx.font='600 '+fontSize+'px "DM Sans",system-ui,sans-serif';
   lines=[''];
   for(const word of phrase.split(' ')){
    const last=lines.length-1;
@@ -3084,23 +3084,20 @@ function paintSubtitle(phrase,closing=false){
   fontSize-=3;
  }while(true);
  const lineHeight=Math.min(fontSize+9,146/lines.length);
- const w=Math.ceil(Math.max(...lines.map(line=>ctx.measureText(line).width)))+86;
- const h=Math.max(96,lines.length*lineHeight+27);
- ctx.fillStyle=closing?'rgba(8, 24, 28, .96)':'rgba(16, 12, 28, 0.92)';
+ const w=Math.ceil(Math.max(...lines.map(line=>ctx.measureText(line).width)))+70;
+ const h=lines.length*lineHeight+20;
+ ctx.fillStyle='rgba(7, 9, 14, .72)';
  ctx.beginPath();
  if(typeof ctx.roundRect==='function')ctx.roundRect((1024-w)/2,(190-h)/2,w,h,23);
  else ctx.rect((1024-w)/2,(190-h)/2,w,h);
  ctx.fill();
- if(closing){
-  const left=(1024-w)/2,right=1024-left,top=(190-h)/2,bottom=190-top;
-  ctx.strokeStyle='#8ee5d4';ctx.lineWidth=4;
-  ctx.beginPath();
-  ctx.moveTo(left+8,top+35);ctx.lineTo(left+8,top+8);ctx.lineTo(left+35,top+8);
-  ctx.moveTo(right-35,bottom-8);ctx.lineTo(right-8,bottom-8);ctx.lineTo(right-8,bottom-35);
-  ctx.stroke();
- }
- ctx.fillStyle=closing?'#d1fff1':'#fffaf4';ctx.textAlign='center';ctx.textBaseline='middle';
- lines.forEach((line,index)=>ctx.fillText(line,512,97+(index-(lines.length-1)/2)*lineHeight));
+ ctx.fillStyle='#fffaf4';ctx.strokeStyle='rgba(0, 0, 0, .8)';ctx.lineWidth=3;ctx.lineJoin='round';
+ ctx.textAlign='center';ctx.textBaseline='middle';
+ lines.forEach((line,index)=>{
+  const y=95+(index-(lines.length-1)/2)*lineHeight;
+  ctx.strokeText(line,512,y);
+  ctx.fillText(line,512,y);
+ });
  subtitleTexture.needsUpdate=true;
 }
 // Adapted cue timing for the extended solo edition, from Guion y narración ES–EN.
@@ -3285,23 +3282,18 @@ function updateSubtitles(viewer,elapsed){
  subtitlePanel.visible=Boolean(phrase);
  if(!phrase)return;
  if(phrase!==subtitlePhrase){
-  paintSubtitle(phrase,!mixedReality&&authoredCue===closingReflection[1]);
+  paintSubtitle(phrase);
   subtitlePhrase=phrase;
  }
- if(mixedReality&&mirrorRoot.visible){
-  subtitlePosition.set(-1.32,-.47,.08).applyQuaternion(mirrorRoot.quaternion);
-  subtitlePanel.position.copy(mirrorRoot.position).add(subtitlePosition);
-  subtitlePanel.quaternion.copy(mirrorRoot.quaternion);
-  subtitlePanel.scale.setScalar(.67);
- }else{
-  const {position,orientation}=viewer.transform;
-  subtitleOrientation.set(orientation.x,orientation.y,orientation.z,orientation.w);
-  subtitlePanel.scale.setScalar(mode==='obsidian'?.83:.89);
-  subtitlePosition.set(-.25,-.89,-1.83).applyQuaternion(subtitleOrientation);
-  subtitlePanel.position.set(position.x,position.y,position.z).add(subtitlePosition);
-  subtitlePanel.quaternion.copy(subtitleOrientation);
- }
- subtitlePanel.material.opacity=mixedReality?1:feedback?Math.min(1,(6-feedbackAge)/.28):Math.min(1,(age-authoredCue[0])/.22,(authoredCue[1]-age)/.28);
+ const {position,orientation}=viewer.transform;
+ subtitleOrientation.set(orientation.x,orientation.y,orientation.z,orientation.w);
+ subtitlePanel.scale.setScalar(.89);
+ // Center the caption below the viewer's sight line in both immersive modes.
+ subtitlePosition.set(0,-.76,-1.83).applyQuaternion(subtitleOrientation);
+ subtitlePanel.position.set(position.x,position.y,position.z).add(subtitlePosition);
+ subtitlePanel.quaternion.copy(subtitleOrientation);
+ subtitlePanel.material.opacity=feedback?Math.min(1,(6-feedbackAge)/.28):
+  THREE.MathUtils.clamp(Math.min((age-authoredCue[0])/.22,(authoredCue[1]-age)/.28),0,1);
 }
 // Guidance has its own sign, spatial lane and cue sound. The authored caption
 // timeline and the subtitle toggle affect narration independently.
@@ -3528,7 +3520,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.76', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.77', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
