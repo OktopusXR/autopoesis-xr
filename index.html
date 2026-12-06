@@ -237,7 +237,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.90</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.91</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -3887,7 +3887,7 @@ function selectAction(action,target){
   chooseMineral(0);
   for(const node of interactionNodes)node.userData.woven=false;
   pulseByVisitor=false;
-  mode='encounter';encounterStart=performance.now();
+  mode='encounter';encounterStart=performance.now();resetRootPassage();
   encounterMeasured=false;frameIntervals.length=0;rebuildMenu();
  }
  if(isCrystalRitual()&&crystalMenuPlaced&&(action==='confirmMineral'||action==='advance')){
@@ -4078,6 +4078,23 @@ function stopPortalVoice(){
  portalVoiceCue=-1;
  portalVoiceLanguage='';
 }
+// Direction per voiced thought: entrance, pace, focus and emphasis.
+const voiceDirection=[
+ [.15,.98,.69,.10],[.27,.95,.72,.15],[0,1,.55,0],[.33,.95,.19,.13],
+ [.18,1.035,.75,.22],[.13,.98,.80,.12],[.12,1.006,.51,.15],[.14,.998,.69,.12],
+ [.16,1.012,.73,.14],[.15,1.008,.45,.17],[.15,.985,.64,.11],[.28,.964,.78,.16],
+ [.11,1.01,.32,.15],[.22,.97,.23,.11],[.26,.955,.59,.13],[.24,.984,.56,.15],
+ [.16,.973,.27,.18],[.24,.974,.72,.14],[.24,.95,.31,.12],[.35,.954,.23,.12],[.28,.956,.70,.12]
+];
+function timingForVoice(cue,language){
+ const index=voiceCueIndex.get(cue),mirror=portalScript.indexOf(cue);
+ const [clipStart,clipLength]=mirror<0?voiceSpriteCuts[language][index]:mirrorVoiceCuts[language][mirror];
+ const [lead,tempo,focus,emphasis]=voiceDirection[index]||[0,1,.55,0];
+ const span=cue[1]-cue[0];
+ const startLag=Math.min(lead,Math.max(0,span-clipLength-.10));
+ const rate=Math.max(tempo,clipLength/Math.max(.05,span-startLag-.075));
+ return {clipStart,clipLength,span,startLag,rate,focus,emphasis,mirror};
+}
 function playNarrationCue(cue,age,enabled){
  const context=portalVoiceContext,language=portalLanguage();
  const index=voiceCueIndex.get(cue);
@@ -4088,18 +4105,33 @@ function playNarrationCue(cue,age,enabled){
  if(index===portalVoiceCue&&language===portalVoiceLanguage)return;
  stopPortalVoice();
  preloadPortalVoice(language);
- const mirrorIndex=portalScript.indexOf(cue);
- const buffer=portalVoiceTracks.get(mirrorIndex<0?language:'mirror-'+language)?.buffer;
+ const {clipStart,clipLength,span,startLag,rate,focus,emphasis,mirror}=timingForVoice(cue,language);
+ const buffer=portalVoiceTracks.get(mirror<0?language:'mirror-'+language)?.buffer;
  if(!buffer)return;
- const [clipStart,clipLength]=mirrorIndex<0?voiceSpriteCuts[language][index]:mirrorVoiceCuts[language][mirrorIndex];
- const offset=age-cue[0];
  portalVoiceCue=index;
  portalVoiceLanguage=language;
- if(offset>=clipLength)return;
- const source=context.createBufferSource();
- source.buffer=buffer;
- source.connect(context.destination);
- source.start(context.currentTime+.012,clipStart+offset,Math.min(clipLength-offset,cue[1]-age));
+ const timeInCue=Math.max(0,age-cue[0]);
+ const clipPosition=Math.max(0,timeInCue-startLag)*rate;
+ const delay=Math.max(0,startLag-timeInCue);
+ const bufferLength=Math.min(clipLength-clipPosition,Math.max(0,span-timeInCue-delay)*rate);
+ if(bufferLength<.025)return;
+ const start=context.currentTime+.015+delay;
+ const renderedLength=bufferLength/rate;
+ const source=context.createBufferSource(),warmth=context.createBiquadFilter(),shape=context.createGain();
+ source.buffer=buffer;source.playbackRate.value=rate;
+ warmth.type='highshelf';warmth.frequency.value=3200;warmth.gain.value=-1.55;
+ const curve=new Float32Array(40);
+ for(let i=0;i<curve.length;i++){
+  const elapsed=renderedLength*i/(curve.length-1);
+  const withinClip=Math.min(1,(clipPosition+elapsed*rate)/clipLength);
+  const entry=Math.min(1,elapsed/.029);
+  const tail=Math.min(1,Math.max(0,(renderedLength-elapsed)/.090));
+  curve[i]=entry*tail*(.94+emphasis*Math.exp(-Math.pow((withinClip-focus)/.18,2)));
+ }
+ shape.gain.setValueCurveAtTime(curve,start,renderedLength);
+ source.connect(warmth);warmth.connect(shape);shape.connect(context.destination);
+ source.onended=()=>{source.disconnect();warmth.disconnect();shape.disconnect();};
+ source.start(start,clipStart+clipPosition,bufferLength);
  portalVoiceSource=source;
 }
 function updatePortalVoice(time){
@@ -4137,8 +4169,9 @@ function updateSubtitles(viewer,elapsed){
  subtitlePosition.set(0,-.98,-1.83).applyQuaternion(subtitleOrientation);
  subtitlePanel.position.set(position.x,position.y,position.z).add(subtitlePosition);
  subtitlePanel.quaternion.copy(subtitleOrientation);
+ const startLag=soundtrack.enabled?timingForVoice(authoredCue,portalLanguage()).startLag:0;
  subtitlePanel.material.opacity=THREE.MathUtils.clamp(
-  Math.min((age-authoredCue[0])/.22,(authoredCue[1]-age)/.28),0,1);
+  Math.min((age-authoredCue[0]-startLag)/.19,(authoredCue[1]-age)/.28),0,1);
 }
 // Interaction feedback is an in-world card, never a narration subtitle.
 const bloomNotice=new THREE.Group(),bloomNoticeOrigin=new THREE.Vector3(),bloomNoticeLift=new THREE.Vector3();
@@ -4341,7 +4374,173 @@ function positionWorld(viewer){
  forest.updateMatrixWorld(true);
  menuRoot.updateMatrixWorld(true);
 }
+
+// A short, world-anchored handoff from Alquimia. The headset camera is never animated.
+const rootPassage=new THREE.Group();
+rootPassage.visible=false;
+scene.add(rootPassage);
+const rootFront=new THREE.Vector3(),rootYaw=new THREE.Quaternion();
+const rootAccent=new THREE.Color();
+const rootBaseTint=new THREE.Color(0x9585e9),rootColdTint=new THREE.Color(0x8debd9);
+let rootOpeningAnchored=false,rootToneStage=0;
+const rootDuration=11.6;
+const rootV=(x,y,z)=>new THREE.Vector3(x,y,z);
+const rootDown=new THREE.CatmullRomCurve3([
+ rootV(-.18,-.05,-1.98),rootV(-.32,-.34,-1.87),rootV(-.03,-.73,-1.83),
+ rootV(.27,-1.04,-1.98),rootV(.15,-1.34,-2.26)
+]);
+const rootUp=new THREE.CatmullRomCurve3([
+ rootDown.getPointAt(0),rootV(-.04,.33,-2.11),rootV(-.18,.70,-2.27),
+ rootV(.21,1.02,-2.49),rootV(.13,1.38,-2.66)
+]);
+const rootJointMaterial=new THREE.MeshBasicMaterial({color:0xbaa6ee,transparent:true,
+ opacity:0,depthWrite:false,blending:THREE.AdditiveBlending});
+const rootJoint=new THREE.Mesh(new THREE.SphereGeometry(.089,14,9),rootJointMaterial);
+rootJoint.position.copy(rootDown.getPointAt(0));
+rootJoint.scale.set(.86,1.34,.86);
+rootJoint.rotation.z=-.30;
+rootJoint.renderOrder=3.4;rootPassage.add(rootJoint);
+const rootPassagePaths=[];
+function addRootPassagePath(path,{direction,delay=0,scale=1,branch=false}){
+ const steps=branch?29:52,sides=branch?6:11;
+ const tube=new THREE.TubeGeometry(path,steps,1,sides,false);
+ const vertices=tube.getAttribute('position');
+ const frames=path.computeFrenetFrames(steps,false);
+ const radiusAt=u=>(.014+.076*Math.pow(1-u,.44))*(.88+.12*Math.sin(u*13+scale))*scale;
+ for(let i=0;i<=steps;i++){
+  const u=i/steps,c=path.getPointAt(u),r=radiusAt(u);
+  for(let j=0;j<=sides;j++){
+   const k=i*(sides+1)+j;
+   vertices.setXYZ(k,c.x+(vertices.getX(k)-c.x)*r,c.y+(vertices.getY(k)-c.y)*r,c.z+(vertices.getZ(k)-c.z)*r);
+  }
+ }
+ tube.computeVertexNormals();
+ const uniforms={time:{value:0},head:{value:-.2},pulse:{value:-1},fade:{value:0},
+  tint:{value:rootAccent},cold:{value:rootColdTint},sideBranch:{value:branch?1:0}};
+ const shell=new THREE.Mesh(tube,new THREE.ShaderMaterial({
+  uniforms,transparent:true,depthWrite:false,
+  vertexShader:`
+   varying vec2 tex;varying vec3 n,v;
+   void main(){
+    tex=uv;vec4 p=modelViewMatrix*vec4(position,1.);
+    n=normalize(normalMatrix*normal);v=-p.xyz;gl_Position=projectionMatrix*p;
+   }`,
+  fragmentShader:`
+   uniform float time,head,pulse,fade,sideBranch;uniform vec3 tint,cold;
+   varying vec2 tex;varying vec3 n,v;
+   void main(){
+    if(tex.x>head+.045)discard;
+    float grown=(1.-smoothstep(head-.06,head+.04,tex.x))*mix(smoothstep(0.,.09,tex.x),1.,sideBranch);
+    float rim=pow(1.-abs(dot(normalize(n),normalize(v))),1.75);
+    float rings=pow(.5+.5*cos(tex.y*43.+tex.x*21.-time*1.28),13.);
+    float light=exp(-pow((tex.x-pulse)*9.,2.));
+    float tip=exp(-pow((tex.x-head)*19.,2.))*(1.-step(1.045,head));
+    vec3 color=mix(tint*.61,cold,rim*.58+light*.26);
+    color=mix(color,vec3(.91,.97,1.),(light*.37+tip*.41)*(.65+.35*rim));
+    float alpha=fade*grown*(.16+rim*.43+rings*.17+light*.20+tip*.12)*(1.-.13*sideBranch);
+    gl_FragColor=vec4(color,alpha);
+    #include <colorspace_fragment>
+   }`
+ }));
+ shell.renderOrder=3.3;
+ rootPassage.add(shell);
+ const positions=[],flow=[];
+ const strandCount=branch?2:5;
+ function strandPoint(i,j){
+  const u=i/steps,c=path.getPointAt(u),a=j*6.2831853/strandCount+u*(branch?9:12)+.38*Math.sin(u*14+j);
+  const r=radiusAt(u)*(.39+(j%3)*.14);
+  return c.addScaledVector(frames.normals[i],Math.cos(a)*r)
+   .addScaledVector(frames.binormals[i],Math.sin(a)*r);
+ }
+ for(let j=0;j<strandCount;j++)for(let i=0;i<steps;i++){
+  positions.push(...strandPoint(i,j).toArray(),...strandPoint(i+1,j).toArray());
+  flow.push(i/steps,j*.29,(i+1)/steps,j*.29);
+ }
+ const fibers=new THREE.BufferGeometry();
+ fibers.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+ fibers.setAttribute('flow',new THREE.Float32BufferAttribute(flow,2));
+ const inner=new THREE.LineSegments(fibers,new THREE.ShaderMaterial({
+  uniforms,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+  vertexShader:`
+   attribute vec2 flow;varying vec2 along;
+   void main(){along=flow;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+  `,
+  fragmentShader:`
+   uniform float time,head,pulse,fade;uniform vec3 tint,cold;varying vec2 along;
+   void main(){
+    if(along.x>head+.024)discard;
+    float grown=1.-smoothstep(head-.035,head+.024,along.x);
+    float packet=exp(-pow((along.x-pulse+sin(along.y*11.)*.026)*10.,2.));
+    float living=pow(.5+.5*sin(along.x*19.-time*3.4+along.y*5.),4.);
+    vec3 color=mix(tint,cold,.43+.26*living);
+    gl_FragColor=vec4(color+(packet*.6)*vec3(1.),fade*grown*(.27+.27*living+.46*packet));
+    #include <colorspace_fragment>
+   }`
+ }));
+ inner.renderOrder=3.2;rootPassage.add(inner);
+ rootPassagePaths.push({direction,delay,branch,uniforms});
+}
+function branchOf(parent,join,knots){
+ const origin=parent.getPointAt(join);
+ return new THREE.CatmullRomCurve3([origin,...knots.map(([x,y,z])=>origin.clone().add(rootV(x,y,z)))]);
+}
+addRootPassagePath(rootDown,{direction:'down'});
+addRootPassagePath(branchOf(rootDown,.57,[[-.13,-.15,-.07],[-.32,-.28,-.10],[-.55,-.32,-.14]]),{direction:'down',delay:.58,scale:.53,branch:true});
+addRootPassagePath(branchOf(rootDown,.78,[[.19,-.04,-.10],[.32,-.10,-.22],[.63,-.15,-.28]]),{direction:'down',delay:.79,scale:.48,branch:true});
+addRootPassagePath(rootUp,{direction:'up',scale:1.08});
+addRootPassagePath(branchOf(rootUp,.57,[[-.15,.08,.01],[-.31,.23,-.04],[-.62,.35,-.15]]),{direction:'up',delay:.58,scale:.62,branch:true});
+addRootPassagePath(branchOf(rootUp,.70,[[.11,.07,.07],[.30,.22,-.03],[.65,.28,-.20]]),{direction:'up',delay:.71,scale:.64,branch:true});
+addRootPassagePath(branchOf(rootUp,.92,[[.07,.11,.00],[.21,.25,-.11],[.41,.32,-.21]]),{direction:'up',delay:.93,scale:.49,branch:true});
+function resetRootPassage(){
+ rootOpeningAnchored=false;rootToneStage=0;rootPassage.visible=false;
+}
+function rootSoundPoint(curve,u){
+ return rootPassage.localToWorld(curve.getPointAt(u));
+}
+function updateRootPassage(viewer,age){
+ rootPassage.visible=Boolean(viewer&&age>=0&&age<rootDuration);
+ if(!rootPassage.visible)return;
+ if(!rootOpeningAnchored){
+  rootOpeningAnchored=true;
+  const {position,orientation}=viewer.transform;
+  rootYaw.set(orientation.x,orientation.y,orientation.z,orientation.w);
+  rootFront.set(0,0,-1).applyQuaternion(rootYaw);
+  if(rootFront.x*rootFront.x+rootFront.z*rootFront.z>.035)
+   rootPassage.rotation.y=Math.atan2(-rootFront.x,-rootFront.z);
+  else rootPassage.rotation.y=0;
+  rootPassage.position.set(position.x,position.y,position.z);
+  rootPassage.scale.y=position.y>.65&&position.y<2.35?THREE.MathUtils.clamp((position.y-.08)/1.35,.68,1.16):1;
+  rootPassage.updateMatrixWorld(true);
+  rootAccent.copy(rootBaseTint).lerp(rootPhaseColor.setHex(minerals[mineralIndex].light),.28);
+ }
+ const fade=smooth(age,.10,.8)*(1-smooth(age,9.3,rootDuration));
+ const down=1.055*smooth(age,.10,3.62),up=1.055*smooth(age,5.58,9.05);
+ const returnPulse=1.07-1.14*smooth(age,3.92,6.04);
+ rootJointMaterial.opacity=fade*(.14+.40*Math.exp(-Math.pow((age-5.92)*2.9,2)));
+ rootJointMaterial.color.copy(rootAccent).lerp(rootColdTint,.35);
+ for(const {direction,delay,branch,uniforms} of rootPassagePaths){
+  const descending=direction==='down',growth=descending?down:up;
+  uniforms.head.value=branch?1.055*smooth(growth,delay,Math.min(delay+.31,1.048)):growth;
+  uniforms.pulse.value=descending?age<3.85?down:returnPulse:up-.018;
+  if(branch)uniforms.pulse.value=growth<delay?-1:uniforms.head.value-.025;
+  uniforms.fade.value=fade;
+  uniforms.time.value=age;
+ }
+ if(soundtrack.enabled&&soundtrack.ctx?.state==='running'){
+  if(rootToneStage===0&&age>=.37&&age<1.65){
+   rootToneStage=1;
+   soundtrack.play(soundtrack.breath,.069,.93,-1,0,[rootSoundPoint(rootDown,0),rootSoundPoint(rootDown,.38),rootSoundPoint(rootDown,1)]);
+  }
+  if(rootToneStage<2&&age>=5.72&&age<6.70){
+   rootToneStage=2;
+   soundtrack.play(soundtrack.pluck,.065,1.14,-1,0,[rootSoundPoint(rootDown,1),rootSoundPoint(rootDown,.14),rootSoundPoint(rootUp,.70)]);
+  }
+ }
+}
+const rootPhaseColor=new THREE.Color();
+
 function resetJourneyPlacement(){
+ resetRootPassage();
  closingMenuReady=false;crystalMenuPlaced=false;watchStickActive=false;leftWatchPinchHeld=false;leftCrystalTriggerHeld=false;lastSelection=-Infinity;
  mode='menu';menuReady=true;menuPlaced=false;alchemyChosenAt=alchemyPulseSentAt=null;pinchingSources.clear();
 }
@@ -4412,7 +4611,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.90', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.91', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -4461,10 +4660,12 @@ renderer.setAnimationLoop((now,frame)=>{
  animateBloom(now);
  updateMycelium(now,isVR&&!mixedReality&&mode==='fungi'&&!portalOffered,dt);
  menuRoot.visible=isVR&&menuPlaced;
- if(!isVR){wristBracelet.visible=false;instructionPanel.visible=false;instructionKey='';focusDot.visible=false;resetControllerVisuals();firstWeaveLabel.visible=false;guideThread.visible=false;}
+ if(!isVR){rootPassage.visible=false;wristBracelet.visible=false;instructionPanel.visible=false;instructionKey='';focusDot.visible=false;resetControllerVisuals();firstWeaveLabel.visible=false;guideThread.visible=false;}
  if(isVR){
   const reference=renderer.xr.getReferenceSpace(),sources=Array.from(session?.inputSources||[]);
   const viewer=frame&&reference?frame.getViewerPose(reference):null;
+  if(!mixedReality&&mode==='fungi'&&!hasReturned&&!portalOffered)updateRootPassage(viewer,storyTime-fungiStart);
+  else rootPassage.visible=false;
   if(viewer&&mode==='end'&&!closingMenuReady&&(standalonePortalEnding||storyTime>=closingStart+closingDuration)){
    positionMenuAnchor(viewer,.035);
    closingMenuReady=true;
