@@ -30,14 +30,47 @@ button:focus-visible,a:focus-visible{outline:3px solid #D7A25C;outline-offset:3p
 #status{font-size:13px;color:#e9cfaa;min-height:22px;margin:11px 0}
 .foot{font-size:12px;color:#abb3ae;letter-spacing:.05em;margin-top:21px}
 a{color:#d2d9d7}
-#about{margin-top:18px;max-width:670px;background:#151d1cee;border:1px solid #67726799;border-radius:12px;color:#e2e3df}
-#about summary{padding:12px 16px;min-height:44px;cursor:pointer;font-weight:650}
-#about summary:focus-visible{outline:3px solid #D7A25C;outline-offset:3px}
-.about-body{padding:0 16px 16px}
-.about-body h2{font-size:1rem;margin:1rem 0 .35rem;color:#EBD1BF}
-.about-body p{margin:.25rem 0 .8rem}
-.author-links{display:flex;flex-wrap:wrap;gap:8px 16px}
-.author-links a{display:inline-flex;align-items:center;min-height:44px}
+#about{
+ margin-top:20px;max-width:680px;border:1px solid #b7b2dc4a;border-radius:21px;color:#efecf4;
+ background:#13121c;overflow:hidden;
+}
+#about summary{
+ min-height:52px;padding:12px 18px;cursor:pointer;list-style:none;
+ display:flex;align-items:center;justify-content:space-between;gap:12px;
+ color:#f3e9fa;background:linear-gradient(106deg,#201a2b,#171e26);
+ font:600 15px "DM Sans",system-ui,sans-serif;
+}
+#about summary::-webkit-details-marker{display:none}
+#about summary::after{content:"+";color:#c6efe5;font-size:24px;font-weight:400;line-height:1}
+#about[open] summary::after{content:"−"}
+#about summary:focus-visible,.author-links a:focus-visible{outline:2px solid #d0b7e9;outline-offset:-3px}
+.about-body{background:#141420}
+.about-cover{
+ padding:clamp(25px,5.2vw,48px) clamp(18px,5vw,35px);
+ border-top:1px solid #c3b1ed2c;border-bottom:1px solid #c3b1ed38;
+ background:
+  linear-gradient(90deg,#11101bea 5%,#15111ed6 46%,#15111e25 100%),
+  linear-gradient(0deg,#151420da,transparent 65%),
+  url('assets/cosmo-fungi-about.webp') center right/cover no-repeat,#241b35;
+}
+.about-cover h2{
+ margin:0 0 12px;color:#fbecff;
+ font:400 clamp(38px,7vw,64px)/.94 "Instrument Serif",Georgia,serif;
+ letter-spacing:-.018em;
+}
+.about-cover p,.about-credits p{margin:0;line-height:1.55}
+.about-cover p{max-width:43ch;color:#f1eaf3}
+.about-credits{display:grid;grid-template-columns:1fr 1fr;gap:22px;padding:20px clamp(18px,5vw,35px) 12px}
+.about-credits h2{font:600 14px/1.3 "DM Sans",system-ui,sans-serif;color:#c7eddf;margin:0 0 7px}
+.about-credits p{color:#d9d3e3;font-size:.93rem}
+.author-links{display:flex;flex-wrap:wrap;gap:8px;padding:12px clamp(18px,5vw,35px) 24px}
+.author-links a{
+ display:inline-flex;align-items:center;min-height:44px;padding:6px 13px;
+ border:1px solid #aba1c759;border-radius:999px;color:#f2e7fc;
+ font:500 .87rem "DM Sans",system-ui,sans-serif;text-decoration:none;background:#211d31;
+}
+.author-links a:hover{background:#302842;border-color:#b9a8c4}
+@media(max-width:520px){.about-credits{grid-template-columns:1fr;gap:16px}.about-cover{background-position:center,right,right;background-size:auto,auto,auto 100%}}
 #experienceFormat{font-size:.93rem;letter-spacing:.065em;color:#e6d0c6;margin:0 0 8px}
 #journeyHint{max-width:54ch}
 
@@ -161,12 +194,20 @@ canvas.webgl{touch-action:none}
   <details id="about">
    <summary id="aboutTitle">Sobre la obra</summary>
    <section class="about-body" aria-labelledby="aboutTitle">
-    <h2 id="aboutTheme">La obra</h2>
-    <p id="aboutThemeText">Cosmo Fungi imagina una red micelial que se sostiene al renovarse. Tus gestos cambian por un momento cómo circulan la luz y el sonido. La red conserva su propio ritmo.</p>
-    <h2 id="aboutAuthor">Autor</h2>
-    <p id="aboutAuthorText">Ricardo P. Tapia Fernández es un artista tecnocreativo chileno y fundador de Oktopus Art Studio. Su práctica reúne arte, ciencia y tecnología a través del movimiento, la luz y el sonido.</p>
-    <h2 id="aboutTech">Tecnologías</h2>
-    <p id="aboutTechText">La obra funciona en Meta Quest Browser mediante WebXR y Three.js. Combina realidad virtual, realidad mixta con el entorno visible, seguimiento de manos, mandos con vibración compatible, sonido espacial y narración bilingüe.</p>
+    <div class="about-cover">
+     <h2>Cosmo Fungi</h2>
+     <p id="aboutThemeText">Cosmo Fungi imagina una red micelial que se sostiene al renovarse. Tus gestos cambian por un momento cómo circulan la luz y el sonido. La red conserva su propio ritmo.</p>
+    </div>
+    <div class="about-credits">
+     <div>
+      <h2 id="aboutAuthor">Autor</h2>
+      <p id="aboutAuthorText">Ricardo P. Tapia Fernández es un artista tecnocreativo chileno y fundador de Oktopus Art Studio. Su práctica reúne arte, ciencia y tecnología a través del movimiento, la luz y el sonido.</p>
+     </div>
+     <div>
+      <h2 id="aboutTech">Tecnologías</h2>
+      <p id="aboutTechText">La obra funciona en Meta Quest Browser mediante WebXR y Three.js. Combina realidad virtual, realidad mixta con el entorno visible, seguimiento de manos, mandos con vibración compatible, sonido espacial y narración bilingüe.</p>
+     </div>
+    </div>
     <nav aria-label="Enlaces del autor" id="authorLinks" class="author-links">
      <a href="https://oktopus.tv/" id="authorWebsite">Sitio web</a>
      <a href="https://www.instagram.com/oktopus.art/">Instagram</a>
@@ -175,7 +216,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.56</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.57</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -264,7 +305,6 @@ function refreshDOM(){
   experienceFormat:['EXPERIENCIA WEBXR PARA META QUEST','WEBXR EXPERIENCE FOR META QUEST'],
   journeyHint:['Explora una red viva que se rehace a sí misma, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela.','Explore a living network that keeps remaking itself, inspired by Humberto Maturana and Francisco Varela’s concept of autopoiesis.'],
   aboutTitle:['Sobre la obra','About the work'],
-  aboutTheme:['La obra','The work'],
   aboutThemeText:['Cosmo Fungi imagina una red micelial que se sostiene al renovarse. Tus gestos cambian por un momento cómo circulan la luz y el sonido. La red conserva su propio ritmo.','Cosmo Fungi imagines a mycelial network that sustains itself through renewal. Your gestures briefly change the paths of light and sound. The network keeps its own rhythm.'],
   aboutAuthor:['Autor','Artist'],
   aboutAuthorText:['Ricardo P. Tapia Fernández es un artista tecnocreativo chileno y fundador de Oktopus Art Studio. Su práctica reúne arte, ciencia y tecnología a través del movimiento, la luz y el sonido.','Ricardo P. Tapia Fernández is a Chilean creative technologist, artist and founder of Oktopus Art Studio. His practice brings art, science and technology together through movement, light and sound.'],
@@ -3047,7 +3087,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.56', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.57', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
