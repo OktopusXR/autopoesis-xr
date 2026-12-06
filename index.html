@@ -237,7 +237,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.86</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.87</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -1523,32 +1523,32 @@ const focusDot=new THREE.Mesh(
 focusDot.visible=false;
 focusDot.renderOrder=6;
 scene.add(focusDot);
-const watchBeamGeometry=new THREE.BufferGeometry();
-const watchBeamPositions=new THREE.Float32BufferAttribute(new Float32Array(6),3);
-watchBeamGeometry.setAttribute('position',watchBeamPositions);
-const watchBeam=new THREE.Line(watchBeamGeometry,new THREE.LineBasicMaterial({
- color:0xb7f9e7,transparent:true,opacity:.56,depthWrite:false,depthTest:false
-}));
-watchBeam.frustumCulled=false;
-watchBeam.renderOrder=9;
-watchBeam.visible=false;
-scene.add(watchBeam);
+function makeIndexBeam(){
+ const geometry=new THREE.BufferGeometry();
+ const points=new THREE.Float32BufferAttribute(new Float32Array(6),3);
+ points.setUsage(THREE.DynamicDrawUsage);
+ geometry.setAttribute('position',points);
+ const line=new THREE.Line(geometry,new THREE.LineBasicMaterial({
+  color:0xb7f9e7,transparent:true,opacity:.23,depthWrite:false,toneMapped:false
+ }));
+ line.frustumCulled=false;line.renderOrder=8.9;line.visible=false;scene.add(line);
+ return {line,points};
+}
+const indexBeams={left:makeIndexBeam(),right:makeIndexBeam()};
+const indexRayEnd=new THREE.Vector3();
+const handAimMemory=new WeakMap();
+function showIndexRay(beam,hit){
+ if(!beam)return;
+ const end=hit?hit.point:indexRayEnd.copy(pointerOrigin).addScaledVector(pointerDirection,1.1);
+ beam.points.setXYZ(0,pointerOrigin.x,pointerOrigin.y,pointerOrigin.z);
+ beam.points.setXYZ(1,end.x,end.y,end.z);
+ beam.points.needsUpdate=true;
+ beam.line.material.opacity=hit?.50:.22;
+ beam.line.visible=true;
+}
 let watchHint=null,watchHintText='';
-function showWatchAim(hit,frame,reference,sources){
- watchBeam.visible=false;
- if(mode!=='obsidian'||mixedReality||!hit)return clearWatchHint();
- const right=sources.find(source=>source.handedness==='right');
- if(right&&frame&&reference){
-  const tip=right.hand?.get('index-finger-tip');
-  const pose=tip?frame.getJointPose(tip,reference):right.targetRaySpace?frame.getPose(right.targetRaySpace,reference):null;
-  if(pose){
-   const {x,y,z}=pose.transform.position;
-   watchBeamPositions.setXYZ(0,x,y,z);
-   watchBeamPositions.setXYZ(1,hit.point.x,hit.point.y,hit.point.z);
-   watchBeamPositions.needsUpdate=true;
-   watchBeam.visible=true;
-  }
- }
+function showWatchAim(hit){
+ if(!isCrystalRitual()||!hit)return clearWatchHint();
  const choice=hit.object.userData.mineral;
  const label=Number.isInteger(choice)?minerals[choice].name[lang.value==='es'?0:1]:
   lang.value==='es'?'Entrar a la red':'Enter the network';
@@ -1581,15 +1581,8 @@ const handTranslation=new THREE.Vector3(),handRotation=new THREE.Quaternion();
 const handWhite=new THREE.Color(0xf1ffff);
 const handJointIndex=new Map(jointNames.map((name,i)=>[name,i]));
 const handLinksByIndex=handLinks.map(([a,b])=>[handJointIndex.get(a),handJointIndex.get(b)]);
-// Anatomical rest pose in metres: +X radial, +Y dorsal, -Z toward the fingertips.
-const relaxedHandJoints=[
- [0,0,0,.011],
- [.017,-.004,-.025,.008],[.030,-.008,-.049,.008],[.044,-.012,-.067,.006],[.050,-.014,-.080,.005],
- [.015,.002,-.022,.008],[.031,.007,-.073,.009],[.035,.004,-.103,.007],[.037,-.002,-.123,.006],[.038,-.009,-.138,.005],
- [.004,.004,-.025,.009],[.010,.010,-.078,.009],[.011,.008,-.113,.007],[.012,.002,-.134,.006],[.013,-.007,-.151,.005],
- [-.009,.004,-.026,.008],[-.012,.007,-.075,.008],[-.014,.003,-.107,.007],[-.015,-.003,-.126,.006],[-.016,-.010,-.142,.005],
- [-.022,.001,-.023,.007],[-.034,.003,-.063,.008],[-.038,-.001,-.087,.006],[-.040,-.006,-.103,.005],[-.041,-.012,-.116,.005]
-];
+const handJointRadii=[.011,.008,.008,.006,.005,.008,.009,.007,.006,.005,
+ .009,.009,.007,.006,.005,.008,.008,.007,.006,.005,.007,.008,.006,.005,.005];
 function makeLivingHand(){
  const material=()=>new THREE.MeshBasicMaterial({
   color:0xbdf9e9,transparent:true,opacity:.83,depthTest:false,depthWrite:false,toneMapped:false
@@ -1608,26 +1601,155 @@ function controllerGripPoint(target,x,y,z,side,rotation,translation){
  const dorsal=side==='left'?-1:1;
  return target.set(dorsal*(y+.012),z+.056,.004-x).applyQuaternion(rotation).add(translation);
 }
+
+const controllerMeshes={left:makeXRGamepad('left'),right:makeXRGamepad('right')};
+const gripCoordinates=side=>side==='left'?-1:1;
+const controllerRayRotation=new THREE.Quaternion();
+const controllerRayPosition=new THREE.Vector3();
+const cuePosition=new THREE.Vector3();
+function makeXRGamepad(side){
+ const d=side==='left'?-1:1,root=new THREE.Group();
+ const shell=new THREE.MeshStandardMaterial({
+  color:0x232137,metalness:.47,roughness:.36,emissive:0x25203c,emissiveIntensity:.42
+ });
+ const inset=new THREE.MeshStandardMaterial({
+  color:0x232f45,metalness:.54,roughness:.38,emissive:0x303c65,emissiveIntensity:.29
+ });
+ const keyMaterial=()=>new THREE.MeshStandardMaterial({
+  color:0x435472,metalness:.36,roughness:.47,emissive:0x72e7d7,emissiveIntensity:.08
+ });
+ const edge=(a,b)=>new THREE.MeshBasicMaterial({color:a,transparent:true,opacity:b,depthWrite:false,toneMapped:false});
+ const part=(geometry,material,x,y,z,parent=root)=>{
+  const mesh=new THREE.Mesh(geometry,material);
+  mesh.position.set(x,y,z);parent.add(mesh);return mesh;
+ };
+ const shellGeo=new THREE.SphereGeometry(1,20,12);
+ const handle=part(shellGeo,shell,0,-.036,.016);
+ handle.scale.set(.0185,.057,.0215);handle.rotation.x=-.29;
+ const face=part(shellGeo,shell,d*.002,.018,-.022);
+ face.scale.set(.030,.017,.036);
+ const deck=part(shellGeo,inset,d*.002,.026,-.024);
+ deck.scale.set(.026,.011,.032);
+ const socket=part(new THREE.TorusGeometry(.0132,.0013,6,24),edge(0x95eeec,.28),0,.037,-.026);
+ socket.rotation.x=-Math.PI/2;
+ const stickPivot=new THREE.Group();
+ stickPivot.position.set(0,.038,-.026);root.add(stickPivot);
+ const stick=part(new THREE.CylinderGeometry(.011,.008,.009,20),keyMaterial(),0,.004,0,stickPivot);
+ const stickRim=part(new THREE.TorusGeometry(.009,.00065,5,20),edge(0x95eeec,.30),0,.0086,0,stickPivot);
+ stickRim.rotation.x=-Math.PI/2;
+ // Actual index trigger; a narrow luminous rim remains legible under the fingertip.
+ const triggerHousing=part(shellGeo,inset,0,.006,-.050);
+ triggerHousing.scale.set(.015,.016,.016);
+ const trigger=part(shellGeo,keyMaterial(),0,.003,-.060);
+ trigger.scale.set(.012,.010,.0085);
+ const triggerRim=part(new THREE.TorusGeometry(1,.082,6,22),edge(0x95eeec,.30),0,.003,-.062);
+ triggerRim.scale.set(.0125,.0096,.006);
+ const id=textPanel(side==='left'?'L':'R',.013,.0058,170,'#D0EDF2');
+ id.material.depthTest=true;id.rotation.x=-Math.PI/2;
+ id.position.set(d*.013,.0365,-.008);root.add(id);
+ root.visible=false;scene.add(root);
+ return {root,stickPivot,socket,stick,stickRim,trigger,triggerRim,cue:'',cueStart:0,cuePlayed:false,lastCueSound:-Infinity};
+}
+function buttonAmount(source,i){
+ const button=source.gamepad?.buttons?.[i];
+ return THREE.MathUtils.clamp(button?.value||Number(button?.pressed||false),0,1);
+}
+function xrStick(source){
+ const axes=source.gamepad?.axes;
+ const offset=axes?.length>=4?2:0;
+ return [axes?.[offset]??0,axes?.[offset+1]??0];
+}
+function controllerIndexTip(target,side,amount,rotation,translation){
+ return target.set(-gripCoordinates(side)*.001,.004-amount*.002,-.069+amount*.005)
+  .applyQuaternion(rotation).add(translation);
+}
+// A right-hand template mirrored across the device's grip axis. Joints wrap
+// around the actual rendered handle rather than using the open tracking pose.
+const wrappedGrip=[
+ [0,0,0],
+ [.027,.026,.015],[.022,.041,.004],[.011,.050,-.006],[0,.052,-.018],
+ [.027,.034,.017],[.030,.022,-.023],[.023,.011,-.052],[.011,.006,-.068],[0,.004,-.069],
+ [.030,.021,.010],[.031,-.014,-.001],[.018,-.020,-.016],[-.001,-.022,-.018],[-.019,-.021,-.009],
+ [.030,.009,.013],[.031,-.031,.004],[.018,-.038,-.012],[-.001,-.041,-.014],[-.018,-.039,-.007],
+ [.028,-.003,.017],[.028,-.046,.010],[.017,-.052,-.006],[.001,-.055,-.008],[-.016,-.053,.001]
+];
 function controllerHandPose(visual,source,pose,side,now){
  const {position,orientation}=pose.transform;
  handTranslation.set(position.x,position.y,position.z);
  handRotation.set(orientation.x,orientation.y,orientation.z,orientation.w);
- const buttons=source.gamepad?.buttons;
- const readButton=i=>THREE.MathUtils.clamp(buttons?.[i]?.value??Number(buttons?.[i]?.pressed??false),0,1);
- const trigger=readButton(0),grip=readButton(1);
- for(let i=0;i<relaxedHandJoints.length;i++){
-  const [x,y,z,r]=relaxedHandJoints[i];
-  const indexBend=i>=6&&i<=9?((i-6)/3)**2*trigger:0;
-  const gripBend=i>=10?(((i-10)%5)/4)**2*grip:0;
-  controllerGripPoint(visual.points[i],x,y-.016*indexBend-.009*gripBend,
-   z+.004*indexBend+.003*gripBend,side,handRotation,handTranslation);
-  visual.radii[i]=r;visual.seen[i]=now;
+ const model=controllerMeshes[side],d=gripCoordinates(side);
+ const trigger=buttonAmount(source,0),grip=buttonAmount(source,1),[xAxis,yAxis]=xrStick(source);
+ model.root.position.copy(handTranslation);model.root.quaternion.copy(handRotation);
+ model.root.visible=true;
+ model.stickPivot.rotation.set(-yAxis*.34,0,-xAxis*.34);
+ model.trigger.position.z=-.060+trigger*.005;
+ model.triggerRim.position.z=-.062+trigger*.005;
+ for(let i=0;i<wrappedGrip.length;i++){
+  const [x,y,z]=wrappedGrip[i],v=visual.points[i];
+  if(i===0)controllerGripPoint(v,0,0,0,side,handRotation,handTranslation);
+  else if(i===9)controllerIndexTip(v,side,trigger,handRotation,handTranslation);
+  else{
+   const t=i===8?.55:0;
+   const curl=i>=10?Math.max(0,(i-11)%5)*grip*.0013:0;
+   const thumb=i===4?1:i===3?.45:0;
+   v.set(d*x+xAxis*.005*thumb,y-t*trigger*.002,z+t*trigger*.005+curl+yAxis*.005*thumb)
+    .applyQuaternion(handRotation).add(handTranslation);
+  }
+  visual.radii[i]=handJointRadii[i];visual.seen[i]=now;
  }
+}
+function paintControl(cap,rim,level,pressed){
+ const glow=Math.max(level,pressed*.6);
+ cap.material.emissiveIntensity=.07+1.48*glow;
+ rim.material.opacity=.25+.73*glow;
+}
+function updateControllerCue(source,model,hit,now){
+ const watch=isCrystalRitual();
+ const left=source.handedness==='left';
+ const watchReady=watch&&left&&crystalMenuPlaced&&menuReady&&menuPlaced;
+ const firstNode=!mixedReality&&mode==='fungi'&&!portalOffered&&firstWeaveLabel.visible;
+ const primary=mode==='menu'&&menuPlaced&&menuReady||mode==='end'&&closingMenuReady||
+  !mixedReality&&mode==='fungi'&&portalOffered&&!hasReturned;
+ const isTrigger=watchReady||Boolean(hit)||!watch&&(primary||firstNode||
+  mixedReality&&menuPlaced&&!mrSeeded);
+ const cue=watchReady?(guideMineralChosen?'confirm':'browse'):
+  isTrigger?'trigger:'+mode+':'+Number(mixedReality)+':'+Number(portalOffered):'';
+ if(cue!==model.cue){
+  model.cue=cue;model.cueStart=now;model.cuePlayed=false;
+ }
+ const age=(now-model.cueStart)*.001;
+ const pulse=(.62+.38*Math.sin(age*6.5))*(1-.52*smooth(age,3.2,6.7));
+ paintControl(model.stick,model.stickRim,watchReady?(cue==='browse'?pulse:.20):0,0);
+ model.socket.material.opacity=.24+(watchReady?(cue==='browse'?.59*pulse:.18):0);
+ paintControl(model.trigger,model.triggerRim,isTrigger?(cue==='browse'?.27:pulse):0,buttonAmount(source,0));
+ if(cue&&!model.cuePlayed&&age>.24&&soundtrack.enabled&&soundtrack.ctx?.state==='running'&&soundtrack.pluck){
+  // Announce once per action transition, not on every frame. When both triggers
+  // request the same action, only the first source sounds to avoid doubling.
+  if(model.lastPlayedKey===cue||lastControllerCue.key===cue&&now-lastControllerCue.time<950){model.cuePlayed=true;return;}
+  if(now-model.lastCueSound<850)return;
+  model.lastPlayedKey=cue;model.cuePlayed=true;
+  lastControllerCue={key:cue,time:now};
+  model.lastCueSound=now;
+  cuePosition.copy(cue==='browse'?model.stickPivot.position:model.trigger.position)
+   .applyQuaternion(model.root.quaternion).add(model.root.position);
+  soundtrack.play(soundtrack.pluck,.047,cue==='browse'?1.08:1.46,-1,0,[cuePosition]);
+  soundtrack.play(soundtrack.pluck,.024,cue==='browse'?1.37:1.72,-1,.11,[cuePosition]);
+ }
+}
+let lastControllerCue={key:'',time:-Infinity};
+function resetControllerVisuals(){
+ for(const model of Object.values(controllerMeshes)){
+  model.root.visible=false;model.cue='';model.cuePlayed=false;model.lastPlayedKey='';model.lastCueSound=-Infinity;
+ }
+ lastControllerCue={key:'',time:-Infinity};
+ for(const beam of Object.values(indexBeams))beam.line.visible=false;
 }
 function drawLivingHands(frame,reference,sources,now=performance.now()){
  for(const [side,visual] of Object.entries(livingHands)){
+  const model=controllerMeshes[side];
+  model.root.visible=false;
   const tracked=frame&&reference&&sources.find(source=>source.handedness===side&&source.hand);
-  const controller=frame&&reference&&sources.find(source=>source.handedness===side&&!source.hand&&source.gripSpace);
+  const controller=frame&&reference&&sources.find(source=>source.handedness===side&&!source.hand&&source.gripSpace&&source.targetRayMode==='tracked-pointer');
   let fresh=0;
   if(tracked){
    for(let i=0;i<jointNames.length;i++){
@@ -1651,6 +1773,7 @@ function drawLivingHands(frame,reference,sources,now=performance.now()){
   for(let i=0;i<jointNames.length;i++)visual.valid[i]=now-visual.seen[i]<125?1:0;
   visual.joints.material.color.setHex(minerals[mineralIndex].light).lerp(handWhite,.31);
   visual.veins.material.color.copy(visual.joints.material.color);
+  visual.joints.material.depthTest=visual.veins.material.depthTest=model.root.visible;
   visual.joints.material.opacity=.84*fade;
   visual.veins.material.opacity=.77*fade;
   visual.joints.renderOrder=mode==='end'?10.4:6.4;
@@ -2202,7 +2325,7 @@ function updateMycelium(now,show,dt){
  myceliumUniforms.remaining.value=active?1-smooth(age,3.4,5):0;
 }
 const mrTarget=new THREE.Mesh(nodeShape,new THREE.MeshBasicMaterial({color:0xbafcf0,transparent:true,opacity:.9}));
-mrTarget.visible=false;scene.add(mrTarget);
+mrTarget.visible=false;mrTarget.userData.action='seed';scene.add(mrTarget);
 // Each colony renews in a different phase, without listening for input.
 const colonies=interactionNodes.map((node,index)=>{
  const strands=new THREE.LineSegments(bloomGeometry,bloomMaterial.clone());
@@ -2569,6 +2692,23 @@ function animateMirror(viewer,frame,reference,sources,time,dt){
   }
  }
 }
+// Keep the calibrated controller direction; the beam starts at the rendered index.
+function aimXRInput(frame,source,reference){
+ if(!frame||!source||!reference)return false;
+ if(source.hand){
+  const tip=source.hand.get('index-finger-tip'),distal=source.hand.get('index-finger-phalanx-distal');
+  if(tip&&distal&&setFingerRay(frame.getJointPose(tip,reference),frame.getJointPose(distal,reference)))return true;
+  return applyXRRay(frame,source,reference);
+ }
+ if(!applyXRRay(frame,source,reference))return false;
+ const pose=source.gripSpace&&frame.getPose(source.gripSpace,reference);
+ if(pose&&(source.handedness==='left'||source.handedness==='right')){
+  const {position:p,orientation:q}=pose.transform;
+  controllerIndexTip(pointerOrigin,source.handedness,buttonAmount(source,0),
+   controllerRayRotation.set(q.x,q.y,q.z,q.w),controllerRayPosition.set(p.x,p.y,p.z));
+ }
+ return true;
+}
 function applyXRRay(frame,source,reference){
  if(!frame||!source?.targetRaySpace||!reference)return false;
  const pose=frame.getPose(source.targetRaySpace,reference);
@@ -2586,19 +2726,20 @@ function fireFromRay(hit){
 function rayHit(){
  menuRoot.updateMatrixWorld(true);
  raycaster.set(pointerOrigin,pointerDirection);
- const targets=!mixedReality&&mode==='fungi'&&!portalOffered?[...menuButtons,...interactionNodes,...(firstWeaveLabel.visible?[firstWeaveLabel]:[])]:menuButtons;
- const available=mode==='end'?targets.filter(target=>target.material.opacity>=.45):targets;
+ const buttons=menuRoot.visible?menuButtons:[];
+ const targets=mixedReality&&mrTarget.visible?[mrTarget]:
+  !mixedReality&&mode==='fungi'&&!portalOffered?[...buttons,...interactionNodes,...(firstWeaveLabel.visible?[firstWeaveLabel]:[])]:buttons;
+ const available=targets.filter(target=>target.visible&&(mode!=='end'||target.material.opacity>=.45));
  return raycaster.intersectObjects(available,false)[0];
 }
-function webXRHit(frame,source,reference){
- return applyXRRay(frame,source,reference)?rayHit():undefined;
-}
-function fingerRayHit(indexPose,distalPose){
- if(!indexPose||!distalPose)return;
+function setFingerRay(indexPose,distalPose){
+ if(!indexPose||!distalPose)return false;
  const a=indexPose.transform.position,d=distalPose.transform.position;
  pointerOrigin.set(a.x,a.y,a.z);
- pointerDirection.set(a.x-d.x,a.y-d.y,a.z-d.z).normalize();
- return rayHit();
+ pointerDirection.set(a.x-d.x,a.y-d.y,a.z-d.z);
+ if(pointerDirection.lengthSq()<.000001)return false;
+ pointerDirection.normalize();
+ return true;
 }
 function pulseController(source,strength=.26,duration=60){
  if(!source?.gamepad||source.hand)return;
@@ -2628,7 +2769,7 @@ function onXRSelect(event){
    return;
   }
  }
- if(!applyXRRay(event.frame,source,renderer.xr.getReferenceSpace()))return;
+ if(!aimXRInput(event.frame,source,renderer.xr.getReferenceSpace()))return;
  const hit=rayHit(),previousSelection=lastSelection;
  fireFromRay(hit);
  if(lastSelection!==previousSelection)pulseController(source);
@@ -2915,8 +3056,7 @@ function updateCrystalControls(left,frame,reference){
   return;
  }
  leftWatchPinchHeld=false;
- const axes=left.gamepad?.axes;
- const x=axes?.length>=4?axes[2]:axes?.[0]??0;
+ const [x]=xrStick(left);
  if(Math.abs(x)<.24)watchStickActive=false;
  else if(!watchStickActive&&Math.abs(x)>=.56){
   watchStickActive=true;
@@ -2967,7 +3107,7 @@ function addPortalInvitation(){
  addButton('openPortal',lang.value==='es'?'Entrar al portal  →':'Enter the portal  →',0,-.23,.67,.13);
 }
 const closingLayers=[];
-const closingAimOrigin=new THREE.Vector3();
+
 let closingHint=null,closingHintInput='';
 function addClosingLayer(top,height,delay,duration,paint,depth=.025){
  const canvas=document.createElement('canvas');
@@ -3698,7 +3838,7 @@ function updateInstruction(viewer,now,storyTime,sources){
   if(key!==instructionKey){
    instructionStart=now;
    pulseController(controller,.13,35);
-   if(key!=='portal'&&soundtrack.enabled&&soundtrack.ctx?.state==='running'){
+   if(!controller&&key!=='portal'&&soundtrack.enabled&&soundtrack.ctx?.state==='running'){
     soundtrack.play(soundtrack.pluck,.054,1.16,-1);
     soundtrack.play(soundtrack.pluck,.034,1.47,-1,.16);
    }
@@ -3824,7 +3964,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.86', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.87', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -3873,7 +4013,7 @@ renderer.setAnimationLoop((now,frame)=>{
  animateBloom(now);
  updateMycelium(now,isVR&&!mixedReality&&mode==='fungi'&&!portalOffered,dt);
  menuRoot.visible=isVR&&menuPlaced;
- if(!isVR){wristBracelet.visible=false;instructionPanel.visible=false;instructionKey='';focusDot.visible=false;watchBeam.visible=false;firstWeaveLabel.visible=false;guideThread.visible=false;}
+ if(!isVR){wristBracelet.visible=false;instructionPanel.visible=false;instructionKey='';focusDot.visible=false;resetControllerVisuals();firstWeaveLabel.visible=false;guideThread.visible=false;}
  if(isVR){
   const reference=renderer.xr.getReferenceSpace(),sources=Array.from(session?.inputSources||[]);
   const viewer=frame&&reference?frame.getViewerPose(reference):null;
@@ -3935,43 +4075,44 @@ renderer.setAnimationLoop((now,frame)=>{
   if(mode==='end'&&closingMenuReady)animateClosingMenu(now,sources);
   let pointedHit;
   const ritual=isCrystalRitual();
-  const aimingSources=ritual?(crystalMenuPlaced?sources.filter(source=>source.handedness==='right'):[]):sources;
   const closing=mode==='end'&&closingMenuReady;
-  for(const source of aimingSources){
-   pointedHit=webXRHit(frame,source,reference);
-   if(!pointedHit&&closing&&source.hand&&frame&&reference){
-    const index=source.hand.get('index-finger-tip'),distal=source.hand.get('index-finger-phalanx-distal');
-    pointedHit=fingerRayHit(index&&frame.getJointPose(index,reference),distal&&frame.getJointPose(distal,reference));
-   }
-   if(pointedHit){
-    if(closing)closingAimOrigin.copy(pointerOrigin);
-    break;
-   }
-  }
+  const aimingSources=sources.filter(source=>source.targetRayMode==='tracked-pointer'||source.hand);
   const currentPinches=new Set();
+  for(const beam of Object.values(indexBeams))beam.line.visible=false;
   if(frame&&reference){
    for(const source of aimingSources){
-    if(!source.hand)continue;
-    const tip=source.hand.get('index-finger-tip');
-    const thumb=source.hand.get('thumb-tip');
-    const distal=source.hand.get('index-finger-phalanx-distal');
-    const indexPose=tip&&frame.getJointPose(tip,reference);
-    const thumbPose=thumb&&frame.getJointPose(thumb,reference);
-    const distalPose=distal&&frame.getJointPose(distal,reference);
-    if(indexPose&&thumbPose){
-     const a=indexPose.transform.position,b=thumbPose.transform.position;
-     const pinching=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<.034;
-     if(pinching)currentPinches.add(source);
-     if(pinching&&!pinchingSources.has(source)){
-      const nativeRay=applyXRRay(frame,source,reference);
-      let hit=nativeRay?rayHit():undefined;
-      if(!hit&&distalPose)hit=fingerRayHit(indexPose,distalPose);
-      if(!pointedHit&&hit){
-       pointedHit=hit;
-       if(closing)closingAimOrigin.copy(pointerOrigin);
-      }
-      if(nativeRay||distalPose)fireFromRay(hit);
-     }
+    const beam=indexBeams[source.handedness];
+    const available=aimXRInput(frame,source,reference);
+    // The left index remains visible at the watch, but the left controls
+    // still operate the watch directly; the right ray selects watch entries.
+    const actionable=menuReady&&menuPlaced&&(!ritual||crystalMenuPlaced&&source.handedness==='right');
+    const hit=available&&actionable?rayHit():undefined;
+    if(source.hand&&hit)handAimMemory.set(source,{hit,time:now});
+    if(available)showIndexRay(beam,hit);
+    if(hit&&!pointedHit)pointedHit=hit;
+    const model=controllerMeshes[source.handedness];
+    if(!source.hand){
+     if(model?.root.visible)updateControllerCue(source,model,hit,now);
+     continue;
+    }
+    const tip=source.hand.get('index-finger-tip'),thumb=source.hand.get('thumb-tip');
+    const a=tip&&frame.getJointPose(tip,reference)?.transform.position;
+    const b=thumb&&frame.getJointPose(thumb,reference)?.transform.position;
+    if(!a||!b)continue;
+    const wasPinching=pinchingSources.has(source);
+    const pinching=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<(wasPinching?.043:.034);
+    if(pinching)currentPinches.add(source);
+    if(actionable&&pinching&&!wasPinching){
+     // The pinch curls the index; fall back to the platform's stable aim.
+     const nativeRay=!hit&&applyXRRay(frame,source,reference);
+     const recent=handAimMemory.get(source);
+     const remembered=recent&&now-recent.time<130&&
+      (menuButtons.includes(recent.hit.object)||interactionNodes.includes(recent.hit.object)&&recent.hit.object.visible||
+       recent.hit.object===firstWeaveLabel&&firstWeaveLabel.visible||recent.hit.object===mrTarget&&mrTarget.visible)
+      ?recent.hit:undefined;
+     const selected=hit||(nativeRay?rayHit():undefined)||remembered;
+     if(selected&&!pointedHit)pointedHit=selected;
+     if(available||nativeRay||selected)fireFromRay(selected);
     }
    }
   }
@@ -3982,17 +4123,8 @@ renderer.setAnimationLoop((now,frame)=>{
    obsidianHalo.scale.setScalar(targeted?1.22:1+.08*Math.sin(time*4));
    obsidianHalo.material.opacity=targeted?.95:.56;
   }
-  showWatchAim(pointedHit,frame,reference,sources);
+  showWatchAim(pointedHit);
   focusDot.renderOrder=closing?11:6;
-  watchBeam.renderOrder=closing?10:9;
-  watchBeam.material.opacity=closing ? .32 : .56;
-  if(closing&&pointedHit&&mode==='end'){
-   const start=closingAimOrigin,tip=pointedHit.point;
-   watchBeamPositions.setXYZ(0,start.x,start.y,start.z);
-   watchBeamPositions.setXYZ(1,tip.x,tip.y,tip.z);
-   watchBeamPositions.needsUpdate=true;
-   watchBeam.visible=true;
-  }
   focusDot.visible=Boolean(pointedHit&&(!closing||mode==='end'));
   if(focusDot.visible){
    focusDot.position.copy(pointedHit.point);
