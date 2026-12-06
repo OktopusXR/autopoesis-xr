@@ -216,7 +216,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.63</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.64</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -1760,7 +1760,7 @@ const rhizomeHabitat=new THREE.Group();
 rhizomeHabitat.visible=false;
 forest.add(rhizomeHabitat);
 const habitatSites=[
- [-1.48,-2.35,1.10,1], [1.88,-2.84,1.42,-1], [-2.49,-3.89,1.93,1],
+ [-1.03,-1.98,1.23,1], [1.29,-2.43,1.58,-1], [-2.49,-3.89,1.93,1],
  [2.84,-4.39,.82,-1], [-2.38,-.26,.79,-1], [2.46,1.14,1.18,1], [.38,-5.38,1.58,-1]
 ];
 const habitatVertices=[],habitatIndices=[],habitatColors=[],habitatPods=[];
@@ -1804,14 +1804,38 @@ for(let i=0;i<habitatPodPoints.count;i++){
  habitatPodPoints.setXYZ(i,x*warp*1.19,y*warp*.76,z*warp);
 }
 habitatPodGeometry.computeVertexNormals();
+function foldedHabitatMembrane(lobed){
+ const positions=[],faces=[];
+ const radial=15,around=36;
+ for(let i=0;i<=radial;i++){
+  const t=i/radial;
+  for(let j=0;j<=around;j++){
+   const a=(j/around-.5)*(lobed?Math.PI*1.74:Math.PI*1.24);
+   const scallop=1+t*t*(.18*Math.cos(a*5)+.075*Math.sin(a*11+t*3));
+   const r=(.034+t*(lobed?.39:.42))*scallop;
+   const rise=.44*t-.19*t*t+.12*t*t*Math.cos(a*3+t*4);
+   positions.push(Math.sin(a)*r,rise-.115,Math.cos(a)*r*(lobed?.74:.54)+.09*t*t);
+   if(i<radial&&j<around){
+    const c=i*(around+1)+j,d=c+around+1;
+    faces.push(c,d,c+1,c+1,d,d+1);
+   }
+  }
+ }
+ const geometry=new THREE.BufferGeometry();
+ geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+ geometry.setIndex(faces);
+ geometry.computeVertexNormals();
+ return geometry;
+}
+const habitatFans=[foldedHabitatMembrane(false),foldedHabitatMembrane(true)];
 const habitatGlow={value:0};
 const habitatPodMaterial=new THREE.ShaderMaterial({
  uniforms:{clock:roomFilamentClock,roomVisual,habitatGlow,morph:{value:0}},
- transparent:true,depthWrite:false,
+ transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,
  vertexShader:`
   varying vec3 shell,eye,n;
   void main(){
-   shell=position/.17;
+   shell=position/.36;
    vec4 v=modelViewMatrix*vec4(position,1.);
    eye=-v.xyz;n=normalize(normalMatrix*normal);
    gl_Position=projectionMatrix*v;
@@ -1821,7 +1845,7 @@ const habitatPodMaterial=new THREE.ShaderMaterial({
   varying vec3 shell,eye,n;
   void main(){
    float t=clock*.62+morph*2.7;
-   float facing=max(0.,dot(normalize(eye),normalize(n)));
+   float facing=abs(dot(normalize(eye),normalize(n)));
    float rim=pow(1.-facing,2.4);
    float angle=atan(shell.y,shell.x+.00001);
    float fold=sin(shell.x*9.+shell.y*7.+1.8*sin(shell.z*5.-t*.66));
@@ -1852,19 +1876,19 @@ for(const [index,[x,z,height,bend]] of habitatSites.entries()){
  addHabitatTube([stem,new THREE.Vector3(x-bend*.10,floor+height*.38,z-.03),tip],.16,.025,0x3c5146);
  for(let j=0;j<3;j++){
   const angle=index*1.31+j*2.17;
-  const run=.42+j*.18;
+  const run=.69+j*.21;
   const endX=x+Math.cos(angle)*run,endZ=z+Math.sin(angle)*run;
   const low=new THREE.Vector3(endX,terrain(endX,endZ)+.03,endZ);
-  const mid=stem.clone().lerp(low,.46);mid.y+=.13;
-  addHabitatTube([stem,mid,low],.080-j*.012,.009,0x4f5942);
+  const mid=stem.clone().lerp(low,.46);mid.y+=.23+j*.035;
+  addHabitatTube([stem,mid,low],.106-j*.018,.016,0x626e4b);
  }
  const offshoot=new THREE.Vector3(x-bend*.31,floor+height*.65,z+.20);
  addHabitatTube([stem.clone().lerp(tip,.34),offshoot],.045,.010,0x5a624b);
  for(const [j,location] of [tip,offshoot].entries()){
-  const pod=new THREE.Mesh(habitatPodGeometry,habitatPodMaterials[(index+j*2)%habitatPodMaterials.length]);
+  const pod=new THREE.Mesh(j===0?habitatFans[index%2]:habitatPodGeometry,habitatPodMaterials[(index+j*2)%habitatPodMaterials.length]);
   pod.position.copy(location).add(new THREE.Vector3(0,j===0?.055:.028,0));
-  pod.rotation.set(.30*j,index*.73,bend*(.19+j*.28));
-  const size=j===0?.92+index%3*.17:.50;
+  pod.rotation.set(.28+j*.22,(index%3-1)*.48,bend*(.21+j*.28));
+  const size=j===0?1.08+index%3*.24:.63;
   pod.scale.setScalar(size);
   rhizomeHabitat.add(pod);
   habitatPods.push({mesh:pod,height:pod.position.y,size,phase:index*1.41+j*2.36});
@@ -1896,8 +1920,9 @@ function updateRhizomeHabitat(time,phase,elapsed){
  habitatGlow.value=.40+.60*smooth(elapsed,fungiStart,fungiStart+13);
  for(const {mesh,height,size,phase:offset} of habitatPods){
   const breath=Math.sin(time*.82+offset);
-  mesh.position.y=height+.024*breath;
-  mesh.scale.set(size*(1+.058*breath),size*(1-.046*breath),size*(1+.031*breath));
+  const opening=.64+.36*smooth(elapsed,fungiStart,fungiStart+13);
+  mesh.position.y=height+.035*breath;
+  mesh.scale.set(size*opening*(1+.085*breath),size*(1-.062*breath),size*opening*(1+.065*breath));
  }
 }
 const myceliumUniforms={wave:{value:0},remaining:{value:0},resting:{value:0},filmTime:roomFilamentClock,roomVisual};
@@ -3403,7 +3428,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.63', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.64', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
