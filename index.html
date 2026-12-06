@@ -217,7 +217,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.66</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.67</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -1494,11 +1494,23 @@ document.addEventListener('keydown',event=>{
  if(event.key==='Escape'&&!previewControls.hidden)$('closePreview').click();
 });
 const canvas=renderer.domElement;
-canvas.addEventListener('pointerdown',event=>canvas.setPointerCapture(event.pointerId));
+let previewPointer=null,previewPointerX=0,previewPointerY=0;
+canvas.addEventListener('pointerdown',event=>{
+ if(previewPhase==='menu'||previewPointer!==null||event.button!==0)return;
+ previewPointer=event.pointerId;
+ previewPointerX=event.clientX;
+ previewPointerY=event.clientY;
+ canvas.setPointerCapture(previewPointer);
+});
 canvas.addEventListener('pointermove',event=>{
- if(previewPhase==='menu'||!canvas.hasPointerCapture(event.pointerId))return;
- previewYaw-=event.movementX*.006;
- previewPitch=THREE.MathUtils.clamp(previewPitch-event.movementY*.006,-1.25,1.25);
+ if(previewPhase==='menu'||event.pointerId!==previewPointer)return;
+ previewYaw-=(event.clientX-previewPointerX)*.006;
+ previewPitch=THREE.MathUtils.clamp(previewPitch-(event.clientY-previewPointerY)*.006,-1.25,1.25);
+ previewPointerX=event.clientX;
+ previewPointerY=event.clientY;
+});
+canvas.addEventListener('lostpointercapture',event=>{
+ if(event.pointerId===previewPointer)previewPointer=null;
 });
 const raycaster=new THREE.Raycaster(),pos=new THREE.Vector3(),orient=new THREE.Quaternion(),horizontal=new THREE.Vector3();
 const pointerOrigin=new THREE.Vector3(),pointerDirection=new THREE.Vector3(),pointerRotation=new THREE.Quaternion();
@@ -1707,6 +1719,177 @@ const interactionNodes=[[-.14,-.34,-1.48],[1.36,-.38,-1.16],[.90,-.45,1.46]].map
  forest.add(node);
  return node;
 });
+const rhizomeHabitat=new THREE.Group();
+rhizomeHabitat.visible=false;
+forest.add(rhizomeHabitat);
+const habitatSites=[
+ [-1.80,-3.85,1.46,1], [2.22,-4.32,1.91,-1], [-3.35,-5.10,1.93,1],
+ [3.65,-5.32,.82,-1], [-3.90,-.66,.79,-1], [3.86,1.60,1.18,1], [.38,-6.20,1.58,-1]
+];
+const habitatVertices=[],habitatIndices=[],habitatColors=[],habitatPods=[];
+function addHabitatTube(points,baseWidth,tipWidth,tint){
+ const curve=new THREE.CatmullRomCurve3(points);
+ const longitudinal=22,sides=7,base=habitatVertices.length/3;
+ const frame=curve.computeFrenetFrames(longitudinal,false);
+ const center=new THREE.Vector3(),point=new THREE.Vector3();
+ const pigment=new THREE.Color(tint),mossColor=new THREE.Color(0x829052);
+ const shade=new THREE.Color();
+ for(let i=0;i<=longitudinal;i++){
+  const t=i/longitudinal;
+  curve.getPointAt(t,center);
+  for(let side=0;side<sides;side++){
+   const angle=side*2*Math.PI/sides;
+   const grain=.5+.5*Math.sin(t*47.+side*2.31+points[0].x*7.);
+   const radius=THREE.MathUtils.lerp(baseWidth,tipWidth,t)*(.80+.32*grain);
+   point.copy(center).addScaledVector(frame.normals[i],Math.cos(angle)*radius)
+    .addScaledVector(frame.binormals[i],Math.sin(angle)*radius);
+   habitatVertices.push(point.x,point.y,point.z);
+   shade.copy(pigment).lerp(mossColor,Math.max(0,grain-.48)*1.25).multiplyScalar(.74+.38*grain);
+   habitatColors.push(shade.r,shade.g,shade.b);
+   if(i<longitudinal){
+    const a=base+i*sides+side,b=base+i*sides+(side+1)%sides;
+    habitatIndices.push(a,b,a+sides,b,b+sides,a+sides);
+   }
+  }
+ }
+}
+const mossGeometry=new THREE.IcosahedronGeometry(1,1);
+const moss=new THREE.InstancedMesh(mossGeometry,new THREE.MeshStandardMaterial({
+ roughness:.88,vertexColors:false,emissive:0x171d0b,emissiveIntensity:.26
+}),habitatSites.length*18);
+const mossTransform=new THREE.Object3D(),mossTint=new THREE.Color();
+rhizomeHabitat.add(moss);
+const habitatPodGeometry=new THREE.IcosahedronGeometry(.17,3);
+const habitatPodPoints=habitatPodGeometry.getAttribute('position');
+for(let i=0;i<habitatPodPoints.count;i++){
+ const x=habitatPodPoints.getX(i),y=habitatPodPoints.getY(i),z=habitatPodPoints.getZ(i);
+ const warp=1+.13*Math.sin(x*38+y*31)*Math.cos(z*47);
+ habitatPodPoints.setXYZ(i,x*warp*1.19,y*warp*.76,z*warp);
+}
+habitatPodGeometry.computeVertexNormals();
+function foldedHabitatMembrane(lobed){
+ const positions=[],faces=[];
+ const radial=15,around=36;
+ for(let i=0;i<=radial;i++){
+  const t=i/radial;
+  for(let j=0;j<=around;j++){
+   const a=(j/around-.5)*(lobed?Math.PI*1.74:Math.PI*1.24);
+   const scallop=1+t*t*(.18*Math.cos(a*5)+.075*Math.sin(a*11+t*3));
+   const r=(.045+t*(lobed?.55:.58))*scallop;
+   const rise=.55*t-.22*t*t+.17*t*t*Math.cos(a*3+t*4);
+   positions.push(Math.sin(a)*r,rise-.115,Math.cos(a)*r*(lobed?.74:.54)+.09*t*t);
+   if(i<radial&&j<around){
+    const c=i*(around+1)+j,d=c+around+1;
+    faces.push(c,d,c+1,c+1,d,d+1);
+   }
+  }
+ }
+ const geometry=new THREE.BufferGeometry();
+ geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+ geometry.setIndex(faces);
+ geometry.computeVertexNormals();
+ return geometry;
+}
+const habitatFans=[foldedHabitatMembrane(false),foldedHabitatMembrane(true)];
+const habitatGlow={value:0};
+const habitatPodMaterial=new THREE.ShaderMaterial({
+ uniforms:{clock:roomFilamentClock,roomVisual,habitatGlow,morph:{value:0}},
+ transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,
+ vertexShader:`
+  varying vec3 shell,eye,n;
+  void main(){
+   shell=position/.36;
+   vec4 v=modelViewMatrix*vec4(position,1.);
+   eye=-v.xyz;n=normalize(normalMatrix*normal);
+   gl_Position=projectionMatrix*v;
+  }`,
+ fragmentShader:`
+  uniform float clock,roomVisual,habitatGlow,morph;
+  varying vec3 shell,eye,n;
+  void main(){
+   float t=clock*.62+morph*2.7;
+   float facing=abs(dot(normalize(eye),normalize(n)));
+   float rim=pow(1.-facing,2.4);
+   float angle=atan(shell.y,shell.x+.00001);
+   float fold=sin(shell.x*9.+shell.y*7.+1.8*sin(shell.z*5.-t*.66));
+   float seam=exp(-abs(fold)*9.)*(.63+.37*sin(t+shell.z*8.)*sin(t+shell.z*8.));
+   float lace=pow(.5+.5*sin(angle*24.+shell.z*8.+sin(angle*7.+t)*2.1),5.);
+   float wave=.5+.5*sin(t*.96+shell.z*4.);
+   vec2 offset=shell.xy+vec2(.15*sin(t*.67),.11*cos(t*.92));
+   float pupil=exp(-dot(offset,offset)*(5.4+morph*1.85))*(.69+.31*wave);
+   vec3 outer=morph<.5?vec3(.59,.43,.92):morph<1.5?vec3(.32,.80,.86):vec3(.79,.53,.86);
+   vec3 inner=morph<.5?vec3(.82,.72,1.):morph<1.5?vec3(.64,1.,.91):vec3(.98,.73,.74);
+   vec3 membrane=outer*(.12+.16*wave)+outer*rim*(.35+.7*lace);
+   vec3 filaments=mix(outer,vec3(.93,.89,1.),.31)*seam*(.19+.22*rim);
+   vec3 light=membrane+filaments+inner*pupil*.77;
+   float opacity=.27+.41*rim+.24*pupil+.17*seam+.12*roomVisual;
+   gl_FragColor=vec4(light*(.93+.31*roomVisual),habitatGlow*clamp(opacity,0.,.91));
+   #include <colorspace_fragment>
+  }`
+});
+const habitatPodMaterials=[habitatPodMaterial,...[1,2].map(morph=>{
+ const material=habitatPodMaterial.clone();
+ material.uniforms={clock:roomFilamentClock,roomVisual,habitatGlow,morph:{value:morph}};
+ return material;
+})];
+for(const [index,[x,z,height,bend]] of habitatSites.entries()){
+ const floor=terrain(x,z);
+ const stem=new THREE.Vector3(x,floor,z);
+ const tip=new THREE.Vector3(x+bend*.18,floor+height,z-.16);
+ addHabitatTube([stem,new THREE.Vector3(x-bend*.10,floor+height*.38,z-.03),tip],.16,.025,0x3c5146);
+ for(let j=0;j<3;j++){
+  const angle=index*1.31+j*2.17;
+  const run=.69+j*.21;
+  const endX=x+Math.cos(angle)*run,endZ=z+Math.sin(angle)*run;
+  const low=new THREE.Vector3(endX,terrain(endX,endZ)+.03,endZ);
+  const mid=stem.clone().lerp(low,.46);mid.y+=.23+j*.035;
+  addHabitatTube([stem,mid,low],.106-j*.018,.016,0x626e4b);
+ }
+ const offshoot=new THREE.Vector3(x-bend*.31,floor+height*.65,z+.20);
+ addHabitatTube([stem.clone().lerp(tip,.34),offshoot],.045,.010,0x5a624b);
+ for(const [j,location] of [tip,offshoot].entries()){
+  const pod=new THREE.Mesh(j===0?habitatFans[index%2]:habitatPodGeometry,habitatPodMaterials[(index+j*2)%habitatPodMaterials.length]);
+  pod.position.copy(location).add(new THREE.Vector3(0,j===0?.055:.028,0));
+  pod.rotation.set(.28+j*.22,(index%3-1)*.48,bend*(.21+j*.28));
+  const size=j===0?(index<2?1.38:1.12+index%3*.18):.68;
+  pod.scale.setScalar(size);
+  rhizomeHabitat.add(pod);
+  habitatPods.push({mesh:pod,height:pod.position.y,size,phase:index*1.41+j*2.36});
+ }
+ for(let j=0;j<18;j++){
+  const spread=.10+(j%6)*.081,angle=j*2.399963+index;
+  const mx=x+Math.cos(angle)*spread,mz=z+Math.sin(angle)*spread;
+  mossTransform.position.set(mx,terrain(mx,mz)+.022,mz);
+  const size=.035+(j%5)*.013;
+  mossTransform.scale.set(size,size*.36,size*.82);
+  mossTransform.rotation.set(.1,angle,.12);
+  mossTransform.updateMatrix();
+  const slot=index*18+j;
+  moss.setMatrixAt(slot,mossTransform.matrix);
+  moss.setColorAt(slot,mossTint.setHex([0x4d5b32,0x728140,0x9c963f][j%3]));
+ }
+}
+const habitatGeometry=new THREE.BufferGeometry();
+habitatGeometry.setAttribute('position',new THREE.Float32BufferAttribute(habitatVertices,3));
+habitatGeometry.setAttribute('color',new THREE.Float32BufferAttribute(habitatColors,3));
+habitatGeometry.setIndex(habitatIndices);
+habitatGeometry.computeVertexNormals();
+rhizomeHabitat.add(new THREE.Mesh(habitatGeometry,spectralSurface({
+ vertexColors:true,roughness:.91,grain:3.1,glint:.16,side:THREE.DoubleSide
+})));
+function updateRhizomeHabitat(time,phase,elapsed){
+ rhizomeHabitat.visible=phase==='encounter'||phase==='obsidian'||phase==='fungi'||phase==='end';
+ if(!rhizomeHabitat.visible)return;
+ const arrival=smooth(elapsed,0,5);
+ const bloom=smooth(elapsed,fungiStart,fungiStart+13);
+ habitatGlow.value=.67+.23*arrival+.10*bloom;
+ for(const {mesh,height,size,phase:offset} of habitatPods){
+  const breath=Math.sin(time*.82+offset);
+  const opening=.79+.12*arrival+.09*bloom;
+  mesh.position.y=height+.035*breath;
+  mesh.scale.set(size*opening*(1+.085*breath),size*(1-.062*breath),size*opening*(1+.065*breath));
+ }
+}
 const myceliumUniforms={wave:{value:0},remaining:{value:0},resting:{value:0},filmTime:roomFilamentClock,roomVisual};
 const myceliumBranches=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.ShaderMaterial({
  uniforms:myceliumUniforms,transparent:true,depthWrite:false,side:THREE.DoubleSide,
@@ -3134,7 +3317,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.66', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.67', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
