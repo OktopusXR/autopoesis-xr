@@ -217,7 +217,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.77</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.78</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -2651,6 +2651,37 @@ function watchDisc(size,draw){
  map.colorSpace=THREE.SRGBColorSpace;
  return new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,depthTest:false,toneMapped:false});
 }
+function addWatchEnterButton(es){
+ const canvas=document.createElement('canvas');
+ canvas.width=1024;canvas.height=288;
+ const ctx=canvas.getContext('2d');
+ const fill=ctx.createLinearGradient(0,0,0,288);
+ fill.addColorStop(0,'#d9f9e8');
+ fill.addColorStop(1,'#9fd0bc');
+ ctx.beginPath();
+ if(ctx.roundRect)ctx.roundRect(14,14,996,260,130);else ctx.rect(14,14,996,260);
+ ctx.fillStyle=fill;ctx.fill();
+ ctx.lineWidth=8;ctx.strokeStyle='#e0fff0';ctx.stroke();
+ ctx.fillStyle='#142923';
+ ctx.font='700 103px "DM Sans", system-ui, sans-serif';
+ ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.fillText(es?'Entrar a la red':'Enter the network',459,149,730);
+ ctx.strokeStyle='#244c40';ctx.lineWidth=11;ctx.lineCap='round';ctx.lineJoin='round';
+ ctx.beginPath();
+ ctx.moveTo(854,145);ctx.lineTo(925,145);
+ ctx.moveTo(893,113);ctx.lineTo(925,145);ctx.lineTo(893,177);
+ ctx.stroke();
+ const texture=new THREE.CanvasTexture(canvas);
+ texture.colorSpace=THREE.SRGBColorSpace;
+ const button=new THREE.Mesh(new THREE.PlaneGeometry(.19,.054),new THREE.MeshBasicMaterial({
+  map:texture,transparent:true,depthWrite:false,depthTest:false,toneMapped:false
+ }));
+ button.position.set(0,-.042,.016);
+ button.renderOrder=8;
+ button.userData.action='advance';
+ menuRoot.add(button);
+ menuButtons.push(button);
+}
 function addCrystalSelector(){
  const es=lang.value==='es';
  const face=new THREE.Mesh(new THREE.PlaneGeometry(.47,.47),watchDisc(768,(ctx,size)=>{
@@ -2716,7 +2747,7 @@ function addCrystalSelector(){
  const readout=textPanel(mineralName(),.32,.079,153,'#FFF9EF','#1A2337');
  readout.position.set(0,.281,.021);readout.renderOrder=8;menuRoot.add(readout);
  addLine(minerals[mineralIndex].process[es?0:1],0,.002,.156,.035,94,'#C1EBE1');
- addButton('advance',es?'Entrar a la red':'Enter the network',0,-.061,.16,.048);
+ addWatchEnterButton(es);
 }
 const wristCenter=new THREE.Vector3(),watchViewer=new THREE.Vector3(),watchOffset=new THREE.Vector3();
 const wristBracelet=new THREE.Mesh(new THREE.TorusGeometry(.036,.004,8,32),
@@ -3044,7 +3075,7 @@ function selectAction(action,target){
   mode='encounter';encounterStart=performance.now();
   encounterMeasured=false;frameIntervals.length=0;rebuildMenu();
  }
- if(isCrystalRitual()&&crystalMenuPlaced&&(action==='confirmMineral'||(action==='advance'&&guideMineralChosen))){
+ if(isCrystalRitual()&&crystalMenuPlaced&&(action==='confirmMineral'||action==='advance')){
   guideMineralChosen=true;
   pulseByVisitor=true;
   triggerBloom(obsidian.getWorldPosition(actionPosition),'ritual');
@@ -3520,7 +3551,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.77', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.78', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
