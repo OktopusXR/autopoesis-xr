@@ -219,7 +219,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.80</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.81</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -696,12 +696,12 @@ renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local');renderer.xr.
 renderer.domElement.className='webgl';document.body.appendChild(renderer.domElement);
 const forest = new THREE.Group();
 scene.add(forest);
-scene.background=new THREE.Color(0x100c25);
-scene.fog = new THREE.FogExp2(0x18122f,.083);
+scene.background=new THREE.Color(0x0b0821);
+scene.fog = new THREE.FogExp2(0x171030,.083);
 renderer.xr.setFramebufferScaleFactor(.92);
-const sceneFill=new THREE.HemisphereLight(0xbfccff,0x32114f,1.65);
+const sceneFill=new THREE.HemisphereLight(0xb4b3ff,0x30114f,1.65);
 scene.add(sceneFill);
-const key = new THREE.DirectionalLight(0xa4f4e7,2.05);
+const key = new THREE.DirectionalLight(0x9edffe,2.05);
 key.position.set(-4,6,-3);
 const rim = new THREE.DirectionalLight(0xe28df4,1.1);
 rim.position.set(5,2,6);
@@ -758,24 +758,6 @@ function terrain(x,z){
 }
 
 const color=new THREE.Color();
-// Closed, translucent-looking filaments trace the dimension in multiple planes.
-const orbits=[];
-for(let layer=0;layer<6;layer++){
- const radius=4.2+layer*.98;
- const points=[];
- const orientation=new THREE.Quaternion().setFromEuler(new THREE.Euler(.27+layer*.41,layer*.64,.23+layer*.34));
- for(let sample=0;sample<192;sample++){
-  const angle=sample/192*Math.PI*2;
-  const radiusAtAngle=radius*(1+.12*Math.sin(angle*3+layer));
-  points.push(new THREE.Vector3(radiusAtAngle*Math.cos(angle),.31*Math.sin(angle*5+layer),radiusAtAngle*.68*Math.sin(angle)).applyQuaternion(orientation));
- }
- const loop=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({
-  color:layer%2?0x9073c1:0x7ed0da,transparent:true,opacity:.12,depthWrite:false
- }));
- loop.rotation.x=.10*layer;
- forest.add(loop);orbits.push(loop);
-}
-
 const transform = new THREE.Object3D(), up = new THREE.Vector3(0,1,0);
 const stoneGeometry = new THREE.IcosahedronGeometry(1,2);
 const rockPositions=stoneGeometry.attributes.position;
@@ -785,7 +767,7 @@ for(let i=0;i<rockPositions.count;i++){
  const variation=1+.14*Math.sin(x*7+z*3)*Math.cos(y*6-z*3)+.07*Math.sin(z*13+y*8);
  rockPositions.setXYZ(i,x*variation,y*variation,z*variation);
  const lamination=smooth(y+.30*Math.sin(x*9+z*5),.10,.80);
- color.set(0x9d8abd).lerp(new THREE.Color(0x9fc9d2),lamination);
+ color.set(0x895aaf).lerp(new THREE.Color(0x80a9da),lamination);
  rockTints.push(color.r,color.g,color.b);
 }
 stoneGeometry.computeVertexNormals();
@@ -823,7 +805,7 @@ spineGeometry.computeVertexNormals();
 const trunks=new THREE.InstancedMesh(spineGeometry,spectralSurface({roughness:.43,grain:1.3,glint:.54}),4*72);
 forest.add(trunks);
 const forks=[];
-const structurePalette=[0x777aa6,0x7fa8a8,0xa480bc,0xc092a9,0x557a98];
+const structurePalette=[0x59568d,0x4d7b9f,0x9464c5,0xb777ad,0x505ba1];
 let branchIndex=0;
 function branch(a,b,radius){
  transform.position.copy(a).lerp(b,.5);
@@ -855,7 +837,7 @@ for(let i=0;i<72;i++){
 // small opaque surfaces with thin edges, so their stereo depth stays stable.
 const laminaMaterial=spectralSurface({side:THREE.DoubleSide,roughness:.43,grain:2.4,glint:.73,vertexColors:true,flex:.09});
 const laminaPositions=[],laminaColors=[];
-const coolNacre=new THREE.Color(0x427e98),warmNacre=new THREE.Color(0xc39bc8);
+const coolNacre=new THREE.Color(0x4b69aa),warmNacre=new THREE.Color(0xbe77ca);
 function lamina(root,end,width,roll){
  const axis=end.clone().sub(root);
  const side=new THREE.Vector3().crossVectors(axis,up).normalize().applyAxisAngle(axis.clone().normalize(),roll);
@@ -887,51 +869,8 @@ laminaGeometry.setAttribute('color',new THREE.Float32BufferAttribute(laminaColor
 laminaGeometry.computeVertexNormals();
 forest.add(new THREE.Mesh(laminaGeometry,laminaMaterial));
 
-// A few twisted oval pores form loops at the scale of the visitor.
-const poreGeometry=new THREE.TorusGeometry(1,.092,8,36);
-const poreVertices=poreGeometry.attributes.position;
-for(let i=0;i<poreVertices.count;i++){
- const x=poreVertices.getX(i),y=poreVertices.getY(i),z=poreVertices.getZ(i);
- const a=Math.atan2(y,x),shape=1+.13*Math.sin(a*3)+.08*Math.cos(a*5);
- poreVertices.setXYZ(i,x*shape+.11*y*y,y*shape,z*(1+.40*Math.cos(a*3))+.21*Math.sin(a*2));
-}
-poreGeometry.computeVertexNormals();
-const selectedForks=forks.slice(0,11);
-const pores=new THREE.InstancedMesh(poreGeometry,spectralSurface({roughness:.38,grain:1.85,glint:.64}),selectedForks.length);
-for(let i=0;i<selectedForks.length;i++){
- const {joint,crown}=selectedForks[i];
- transform.position.copy(joint).lerp(crown,.36);
- transform.rotation.set(between(-.7,.65),between(-3,3),between(-.85,.90));
- transform.scale.set(between(.27,.57),between(.57,.89),between(.66,1.02));
- transform.updateMatrix();
- pores.setMatrixAt(i,transform.matrix);
- pores.setColorAt(i,color.set(structurePalette[i%structurePalette.length]));
-}
-forest.add(pores);
-
-// Distant cutout silhouettes supply a separate parallax layer behind the real trunks.
-const foliage=document.createElement('canvas');foliage.width=128;foliage.height=256;
-const ink=foliage.getContext('2d');
-ink.strokeStyle='#493153';ink.lineCap='round';
-for(let i=0;i<4;i++){
- ink.lineWidth=2.2+i*.55;
- ink.beginPath();
- ink.ellipse(64,128,39-i*5,102-i*13,.22+i*.24,.28+i*.33,Math.PI*1.65+i*.34);
- ink.stroke();
-}
-const silhouetteMap=new THREE.CanvasTexture(foliage);
-silhouetteMap.colorSpace=THREE.SRGBColorSpace;
-const horizon=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),
- new THREE.MeshBasicMaterial({map:silhouetteMap,alphaTest:.48,side:THREE.DoubleSide}),48);
-for(let i=0;i<horizon.count;i++){
- const angle=(i+between(-.35,.35))*Math.PI*2/horizon.count;
- const r=between(13,22), height=between(3,7);
- transform.position.set(Math.sin(angle)*r,Math.sin(angle*3)*4,-Math.cos(angle)*r);
- transform.rotation.set(Math.sin(angle*2)*1.1,-angle,angle*.61);
- transform.scale.set(height*.5,height,1);
- transform.updateMatrix();horizon.setMatrixAt(i,transform.matrix);
-}
-forest.add(horizon);
+// Keep existing seeded asset positions stable after removing the old loops.
+for(let i=0;i<Math.min(forks.length,11)*6+48*3;i++)random();
 
 const minerals=[
  {name:['Obsidiana','Obsidian'],body:0x171719,vein:0x44424a,light:0xb8f8f0,rough:.25,kind:'fracture',note:.75,cycle:15,reach:0.72,motif:0,process:['Recomponer','Reassemble']},
@@ -985,7 +924,30 @@ mineralGlow.position.copy(obsidian.position).add(new THREE.Vector3(.08,.02,.09))
 forest.add(mineralGlow);
 
 const pulseUniforms={activation:{value:0},travel:{value:-10},growth:{value:0},afterglow:{value:0}};
-const strands=[], distances=[], heights=[], phases=[];
+const threadXYZ=[],threadData=[],threadIndices=[];
+const axis=new THREE.Vector3(),normal=new THREE.Vector3(),binormal=new THREE.Vector3();
+const fiberVertex=new THREE.Vector3();
+function addCosmicFilament(points,width,phase,start,end,distant=false){
+ const base=threadXYZ.length/3,sides=width>=.025?5:4,last=points.length-1;
+ for(let i=0;i<=last;i++){
+  const u=i/last,p=points[i];
+  axis.subVectors(points[Math.min(i+1,last)],points[Math.max(i-1,0)]).normalize();
+  normal.crossVectors(axis,Math.abs(axis.y)>.94?rightAxis:up).normalize();
+  binormal.crossVectors(axis,normal);
+  const w=width*(.25+.75*Math.pow(Math.sin(Math.PI*u),.65))*(.86+.14*Math.sin(17*u+phase));
+  for(let j=0;j<sides;j++){
+   const a=j*2*Math.PI/sides;
+   fiberVertex.copy(p).addScaledVector(normal,Math.cos(a)*w).addScaledVector(binormal,Math.sin(a)*w);
+   threadXYZ.push(fiberVertex.x,fiberVertex.y,fiberVertex.z);
+   threadData.push(THREE.MathUtils.lerp(start,end,u),phase,u,distant?1:0);
+   if(i<last){
+    const v=base+i*sides+j,next=base+i*sides+(j+1)%sides;
+    threadIndices.push(v,next,v+sides,next,next+sides,v+sides);
+   }
+  }
+ }
+}
+const rightAxis=new THREE.Vector3(1,0,0);
 const origin=nodes[0];
 function weave(a,b,lift,count){
  const distanceA=Math.hypot(a.x-origin.x,a.z-origin.z);
@@ -993,22 +955,15 @@ function weave(a,b,lift,count){
  for(let strand=0;strand<count;strand++){
   const phase=between(0,6.28), width=between(.06,.29);
   const points=[];
-  for(let i=0;i<=24;i++){
-   const t=i/24, envelope=Math.sin(t*Math.PI);
+  for(let i=0;i<=18;i++){
+   const t=i/18, envelope=Math.sin(t*Math.PI);
    const point=a.clone().lerp(b,t);
    point.x+=Math.sin(t*8+phase)*width*envelope;
    point.z+=Math.cos(t*9+phase)*width*envelope;
    point.y=Math.max(point.y+lift*envelope+Math.sin(t*13+phase)*width*.38*envelope,terrain(point.x,point.z)+.028);
    points.push(point);
   }
-  for(let i=0;i<24;i++){
-   for(const j of [i,i+1]){
-    const p=points[j];
-    strands.push(p.x,p.y,p.z);
-    distances.push(THREE.MathUtils.lerp(distanceA,distanceB,j/24));
-    heights.push(Math.max(0,p.y-terrain(p.x,p.z)));phases.push(phase);
-   }
-  }
+  if(strand%2===0||a===origin)addCosmicFilament(points,strand===0?.027:.013+.007*(.5+.5*Math.sin(phase)),phase,distanceA,distanceB);
  }
 }
 for(let i=1;i<nodes.length;i++){
@@ -1079,37 +1034,61 @@ function addRoomFilaments(parent,positions,flow){
  });
  return holder;
 }
+// Open, branching spectral curtains replace the old closed rings and cutouts.
+for(let i=0;i<15;i++){
+ const angle=i*2.399963,radius=6.9+(i%4)*1.16;
+ const root=new THREE.Vector3(Math.sin(angle)*radius,-.62+(i%3)*.47,-Math.cos(angle)*radius);
+ const side=new THREE.Vector3(Math.cos(angle),0,Math.sin(angle));
+ const outward=new THREE.Vector3(Math.sin(angle),0,-Math.cos(angle));
+ const n=4+i%3;
+ for(let j=0;j<n;j++){
+  const h=j/(n-1)-.5;
+  const curve=new THREE.CatmullRomCurve3([
+   root.clone(),
+   root.clone().addScaledVector(side,.52+h*.88).addScaledVector(outward,.45).add(new THREE.Vector3(0,1.2+h*.41,0)),
+   root.clone().addScaledVector(side,1.74+h*2.12).addScaledVector(outward,.88+h*.58).add(new THREE.Vector3(0,2.25+h*.84,0)),
+   root.clone().addScaledVector(side,2.2+h*3.6).addScaledVector(outward,.46+h*1.86).add(new THREE.Vector3(0,2.0+h*3.6,0))
+  ]);
+  addCosmicFilament(curve.getPoints(22),.017+.012*(1-Math.abs(h)*2),i*.83+j*.28,radius,radius+4.2,true);
+ }
+}
 const web=new THREE.BufferGeometry();
-web.setAttribute('position',new THREE.Float32BufferAttribute(strands,3));
-web.setAttribute('distanceFromSeed',new THREE.Float32BufferAttribute(distances,1));
-web.setAttribute('heightFromGround',new THREE.Float32BufferAttribute(heights,1));
-web.setAttribute('strandPhase',new THREE.Float32BufferAttribute(phases,1));
-forest.add(new THREE.LineSegments(web,new THREE.ShaderMaterial({
- uniforms:pulseUniforms,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+web.setAttribute('position',new THREE.Float32BufferAttribute(threadXYZ,3));
+web.setAttribute('fiber',new THREE.Float32BufferAttribute(threadData,4));
+web.setIndex(threadIndices);
+const cosmicWeb=new THREE.Mesh(web,new THREE.ShaderMaterial({
+ uniforms:{...pulseUniforms,clock:roomFilamentClock,roomVisual},
+ transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,
  vertexShader:`
- attribute float distanceFromSeed;attribute float heightFromGround;attribute float strandPhase;
- varying vec4 state;
+ uniform float clock,growth;
+ attribute vec4 fiber;varying vec4 signal;varying float range;
  void main(){
-  vec4 view=modelViewMatrix*vec4(position,1.);
-  state=vec4(distanceFromSeed,heightFromGround,strandPhase,length(view.xyz));
+  float t=clock*1.45;
+  float swing=(.032+.047*growth+fiber.w*.071)*sin(3.14159*fiber.z);
+  vec3 displaced=position+swing*vec3(sin(position.z*1.1+t+fiber.y),.66*cos(position.x*1.3+t*1.13+fiber.y),sin(position.y*1.1-t*.8+fiber.y));
+  vec4 view=modelViewMatrix*vec4(displaced,1.);
+  signal=fiber;range=length(view.xyz);
   gl_Position=projectionMatrix*view;
  }`,
  fragmentShader:`
- uniform float activation;uniform float travel;uniform float growth;uniform float afterglow;
- varying vec4 state;
+ uniform float clock,activation,travel,growth,afterglow,roomVisual;
+ varying vec4 signal;varying float range;
  void main(){
-  float wake=smoothstep(-1.,.55,travel-state.x);
-  float pulse=exp(-pow((travel-state.x)*.8,2.))*activation;
-  float basal=1.-smoothstep(.16,.66,state.y);
-  float climb=1.-smoothstep(growth*2.9,growth*2.9+.35,state.y);
-  float light=.048*basal+(.15*wake+.74*pulse)*max(basal,growth*climb)*afterglow;
-  light*= (.64+.36*cos(state.z))*exp(-.006*state.w*state.w);
-  gl_FragColor=vec4(mix(vec3(.28,.57,.86),vec3(.77,1.,.97),pulse),light);
+  float drift=sin(signal.z*8.2+signal.x*.88-clock*4.8+signal.y*1.3);
+  float flow=pow(.5+.5*drift,7.);
+  float breathing=.55+.45*sin(signal.x*.61-clock*1.15+signal.y);
+  float pulse=exp(-pow((travel-signal.x)*.75,2.))*activation;
+  float tint=.5+.5*sin(signal.y*.85+signal.x*.38-clock*.25);
+  vec3 cold=mix(vec3(.19,.57,1.),vec3(.67,.26,.97),tint);
+  vec3 color=mix(cold,vec3(.76,1.,.97),clamp(.72*flow+.63*pulse,0.,1.));
+  float alpha=(.094+.045*breathing+.13*growth+.32*flow+.20*pulse)*(.52+.48*afterglow);
+  alpha*=mix(1.,.79,signal.w)*(.41+.59*sin(3.14159*signal.z))*exp(-.006*range*range);
+  alpha*=1.+.25*roomVisual;
+  gl_FragColor=vec4(color,clamp(alpha,0.,.86));
   #include <colorspace_fragment>
  }`
-})));
-
-const roomWeb=addRoomFilaments(forest,strands,distances);
+}));
+forest.add(cosmicWeb);
 
 // Each flock shares an orbit. Individual offsets give the group a soft,
 // bounded shape and a staggered response without CPU neighbor searches.
@@ -1444,10 +1423,6 @@ function updateSkyEncounter(active,age,time){
 function updateForest(time,phase,elapsed,release){
  const activeAge=Math.max(0,elapsed-release);
  const isGrowing=phase==='fungi'||phase==='end';
- for(const [i,orbit] of orbits.entries()){
-  orbit.rotation.y=.04*Math.sin(time*.20+i)+i*.013;
-  orbit.material.opacity=(isGrowing?.25:.11)*(.67+.33*Math.sin(time*.56+i))*(1.+roomVisual.value*.85);
- }
  const obsidianAmount=phase==='obsidian'?smooth(elapsed,encounterDuration,encounterDuration+1):Number(isGrowing);
  const decay=phase==='end'?1-.68*smooth(activeAge,fungiDuration,fungiDuration+12):1;
  const growth=isGrowing?smooth(activeAge,0,19):0;
@@ -1745,7 +1720,7 @@ function addHabitatTube(points,baseWidth,tipWidth,tint){
  const longitudinal=22,sides=7,base=habitatVertices.length/3;
  const frame=curve.computeFrenetFrames(longitudinal,false);
  const center=new THREE.Vector3(),point=new THREE.Vector3();
- const pigment=new THREE.Color(tint),mossColor=new THREE.Color(0x829052);
+ const pigment=new THREE.Color(tint),edgePigment=new THREE.Color(0x926dc8);
  const shade=new THREE.Color();
  for(let i=0;i<=longitudinal;i++){
   const t=i/longitudinal;
@@ -1757,7 +1732,7 @@ function addHabitatTube(points,baseWidth,tipWidth,tint){
    point.copy(center).addScaledVector(frame.normals[i],Math.cos(angle)*radius)
     .addScaledVector(frame.binormals[i],Math.sin(angle)*radius);
    habitatVertices.push(point.x,point.y,point.z);
-   shade.copy(pigment).lerp(mossColor,Math.max(0,grain-.48)*1.25).multiplyScalar(.74+.38*grain);
+   shade.copy(pigment).lerp(edgePigment,Math.max(0,grain-.48)*1.25).multiplyScalar(.74+.38*grain);
    habitatColors.push(shade.r,shade.g,shade.b);
    if(i<longitudinal){
     const a=base+i*sides+side,b=base+i*sides+(side+1)%sides;
@@ -1768,7 +1743,7 @@ function addHabitatTube(points,baseWidth,tipWidth,tint){
 }
 const mossGeometry=new THREE.IcosahedronGeometry(1,1);
 const moss=new THREE.InstancedMesh(mossGeometry,new THREE.MeshStandardMaterial({
- roughness:.88,vertexColors:false,emissive:0x171d0b,emissiveIntensity:.26
+ roughness:.88,vertexColors:false,emissive:0x1a0e36,emissiveIntensity:.26
 }),habitatSites.length*18);
 const mossTransform=new THREE.Object3D(),mossTint=new THREE.Color();
 rhizomeHabitat.add(moss);
@@ -1831,7 +1806,7 @@ const habitatPodMaterial=new THREE.ShaderMaterial({
    vec2 offset=shell.xy+vec2(.15*sin(t*.67),.11*cos(t*.92));
    float pupil=exp(-dot(offset,offset)*(5.4+morph*1.85))*(.69+.31*wave);
    vec3 outer=morph<.5?vec3(.59,.43,.92):morph<1.5?vec3(.32,.80,.86):vec3(.79,.53,.86);
-   vec3 inner=morph<.5?vec3(.82,.72,1.):morph<1.5?vec3(.64,1.,.91):vec3(.98,.73,.74);
+   vec3 inner=morph<.5?vec3(.82,.72,1.):morph<1.5?vec3(.64,1.,.91):vec3(.91,.66,1.);
    vec3 membrane=outer*(.12+.16*wave)+outer*rim*(.35+.7*lace);
    vec3 filaments=mix(outer,vec3(.93,.89,1.),.31)*seam*(.19+.22*rim);
    vec3 light=membrane+filaments+inner*pupil*.77;
@@ -1849,17 +1824,17 @@ for(const [index,[x,z,height,bend]] of habitatSites.entries()){
  const floor=terrain(x,z);
  const stem=new THREE.Vector3(x,floor,z);
  const tip=new THREE.Vector3(x+bend*.18,floor+height,z-.16);
- addHabitatTube([stem,new THREE.Vector3(x-bend*.10,floor+height*.38,z-.03),tip],.16,.025,0x3c5146);
+ addHabitatTube([stem,new THREE.Vector3(x-bend*.10,floor+height*.38,z-.03),tip],.16,.025,0x3c3067);
  for(let j=0;j<3;j++){
   const angle=index*1.31+j*2.17;
   const run=.69+j*.21;
   const endX=x+Math.cos(angle)*run,endZ=z+Math.sin(angle)*run;
   const low=new THREE.Vector3(endX,terrain(endX,endZ)+.03,endZ);
   const mid=stem.clone().lerp(low,.46);mid.y+=.23+j*.035;
-  addHabitatTube([stem,mid,low],.106-j*.018,.016,0x626e4b);
+  addHabitatTube([stem,mid,low],.106-j*.018,.016,0x5c4895);
  }
  const offshoot=new THREE.Vector3(x-bend*.31,floor+height*.65,z+.20);
- addHabitatTube([stem.clone().lerp(tip,.34),offshoot],.045,.010,0x5a624b);
+ addHabitatTube([stem.clone().lerp(tip,.34),offshoot],.045,.010,0x504480);
  for(const [j,location] of [tip,offshoot].entries()){
   const pod=new THREE.Mesh(j===0?habitatFans[index%2]:habitatPodGeometry,habitatPodMaterials[(index+j*2)%habitatPodMaterials.length]);
   pod.position.copy(location).add(new THREE.Vector3(0,j===0?.055:.028,0));
@@ -1872,14 +1847,14 @@ for(const [index,[x,z,height,bend]] of habitatSites.entries()){
  for(let j=0;j<18;j++){
   const spread=.10+(j%6)*.081,angle=j*2.399963+index;
   const mx=x+Math.cos(angle)*spread,mz=z+Math.sin(angle)*spread;
-  mossTransform.position.set(mx,terrain(mx,mz)+.022,mz);
+  mossTransform.position.set(mx,terrain(mx,mz)+.062+(j%3)*.047,mz);
   const size=.035+(j%5)*.013;
-  mossTransform.scale.set(size,size*.36,size*.82);
+  mossTransform.scale.set(size*.62,size*.91,size*.72);
   mossTransform.rotation.set(.1,angle,.12);
   mossTransform.updateMatrix();
   const slot=index*18+j;
   moss.setMatrixAt(slot,mossTransform.matrix);
-  moss.setColorAt(slot,mossTint.setHex([0x4d5b32,0x728140,0x9c963f][j%3]));
+  moss.setColorAt(slot,mossTint.setHex([0x3d3278,0x6351a8,0x8358a1][j%3]));
  }
 }
 const habitatGeometry=new THREE.BufferGeometry();
@@ -1907,8 +1882,14 @@ const myceliumUniforms={wave:{value:0},remaining:{value:0},resting:{value:0},fil
 const myceliumBranches=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.ShaderMaterial({
  uniforms:myceliumUniforms,transparent:true,depthWrite:false,side:THREE.DoubleSide,
  vertexShader:`
-  attribute float travel; varying float path;
-  void main(){path=travel;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+  attribute float travel; uniform float filmTime; varying float path;
+  void main(){
+   path=travel;
+   vec3 p=position;
+   p.y+=.035*sin(position.x*3.3+position.z*2.4-filmTime*2.6);
+   p.x+=.018*sin(position.z*2.9+filmTime*2.);
+   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+  }
  `,
  fragmentShader:`
   uniform float wave,remaining,roomVisual,resting,filmTime; varying float path;
@@ -1919,7 +1900,9 @@ const myceliumBranches=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.Shade
    float echo=exp(-pow((wave-path-.68)*3.2,2.));
    vec4 film=liquidGlass(vec2(path*.54,path*.13),filmTime*.73);
    vec3 color=mix(mix(vec3(.34,.22,.54),film.rgb,.56),vec3(.80,1.,.95),clamp(head+echo*.44,0.,1.));
-   float veil=resting*(.07+roomVisual*.10)*(.72+.28*film.a);
+   float flow=pow(.5+.5*sin(path*8.-filmTime*7.),5.);
+   color=mix(color,vec3(.70,.96,1.),flow*.70);
+   float veil=resting*(.22+.37*flow+roomVisual*.10)*(.72+.28*film.a);
    gl_FragColor=vec4(color,max(veil,passed*remaining*(.12+.55*head+.19*echo+roomVisual*.10)));
    #include <colorspace_fragment>
   }
@@ -2014,7 +1997,7 @@ function prepareMycelium(source){
    }
    previousJunction=current;
    const along=offset+u*length;
-   const radius=width*(.28+.72*(1-u));
+   const radius=width*2.05*(.38+.62*(1-u));
    for(let j=0;j<sides;j++){
     const angle=j*2*Math.PI/sides;
     const vertex=p.clone().addScaledVector(frame.normals[i],Math.cos(angle)*radius)
@@ -3647,7 +3630,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.80', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.81', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -3664,11 +3647,6 @@ renderer.setAnimationLoop((now,frame)=>{
  const visibility=passthrough?(.68+.32*smooth(roomContrast,1.37,2.1)):0;
  roomVisual.value=THREE.MathUtils.damp(roomVisual.value,visibility,4,dt);
  roomFilamentClock.value=time;
- if(roomWeb.mesh){
-  roomWeb.mesh.visible=passthrough&&!mixedReality;
-  roomWeb.mesh.material.linewidth=.015+.022*roomVisual.value;
-  roomWeb.mesh.material.opacity=roomVisual.value*(.12+.13*pulseUniforms.activation.value);
- }
  sceneFill.intensity=1.65*roomContrast;
  key.intensity=2.05*(.55+.45*roomContrast);
  if(!isVR&&previewPhase!=='menu'&&!enteringVR){
