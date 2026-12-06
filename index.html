@@ -219,7 +219,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.81</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.82</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -3399,7 +3399,7 @@ function updateSubtitles(viewer,elapsed){
  subtitleOrientation.set(orientation.x,orientation.y,orientation.z,orientation.w);
  subtitlePanel.scale.setScalar(.89);
  // Center the caption below the viewer's sight line in both immersive modes.
- subtitlePosition.set(0,-.76,-1.83).applyQuaternion(subtitleOrientation);
+ subtitlePosition.set(0,-.98,-1.83).applyQuaternion(subtitleOrientation);
  subtitlePanel.position.set(position.x,position.y,position.z).add(subtitlePosition);
  subtitlePanel.quaternion.copy(subtitleOrientation);
  subtitlePanel.material.opacity=feedback?Math.min(1,(6-feedbackAge)/.28):
@@ -3630,7 +3630,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.81', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.82', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
