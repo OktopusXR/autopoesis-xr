@@ -151,7 +151,7 @@ canvas.webgl{touch-action:none}
   </div>
   <p id="status" role="status">Cargando la escena y el acceso a VR…</p>
   <div id="about" hidden>Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La autopoiesis describe cómo un sistema vivo produce y renueva los componentes que sostienen su propia organización. Aquí la red es una metáfora de esa capacidad. Tu gesto puede adelantar un pulso; la red sigue su propio ritmo.</div>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.50</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.51</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -304,6 +304,13 @@ class CosmoSound {
    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
    return seed/2147483648-1;
   };
+  let air=0;
+  this.meteorRush=this.sample(1.25,t=>{
+   air=.79*air+.21*noise();
+   const envelope=Math.sin(Math.PI*t/1.25)**2;
+   const undertone=Math.sin(2*Math.PI*(116*t-24*t*t));
+   return envelope*(.44*air+.19*undertone);
+  });
   this.strike=this.sample(2.8,t=>{
    brown=brown*.91+noise()*.09;
    const tone=Math.sin(2*Math.PI*(46*t+5*(1-Math.exp(-t*6))));
@@ -421,12 +428,31 @@ class CosmoSound {
    this.spatial(this.emitters[i],point.x,point.y,point.z);
   }
  }
- play(buffer,level,rate,emitter,delay=0){
+ play(buffer,level,rate,emitter,delay=0,trajectory=null){
   const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();
   source.buffer=buffer;source.playbackRate.value=rate;gain.gain.value=level;
-  source.connect(gain).connect(this.emitters[emitter]||this.master);
-  if(this.reverb)gain.connect(this.reverb);
-  source.onended=()=>{source.disconnect();gain.disconnect();};
+  source.connect(gain);
+  let panner;
+  if(trajectory){
+   const [from,to]=trajectory;
+   const start=this.ctx.currentTime+delay;
+   const end=start+buffer.duration/rate;
+   panner=this.ctx.createPanner();
+   panner.panningModel='HRTF';panner.distanceModel='inverse';
+   panner.refDistance=3;panner.rolloffFactor=.56;
+   if(panner.positionX){
+    for(const axis of ['x','y','z']){
+     const param=panner['position'+axis.toUpperCase()];
+     param.setValueAtTime(from[axis],start);
+     param.linearRampToValueAtTime(to[axis],end);
+    }
+   }else panner.setPosition(from.x,from.y,from.z);
+   gain.connect(panner).connect(this.master);
+  }else{
+   gain.connect(this.emitters[emitter]||this.master);
+   if(this.reverb)gain.connect(this.reverb);
+  }
+  source.onended=()=>{source.disconnect();gain.disconnect();panner?.disconnect();};
   source.start(this.ctx.currentTime+delay);
  }
  chord(intervals,base=.095){
@@ -1144,13 +1170,44 @@ const meteors=new THREE.InstancedMesh(meteorGeometry,new THREE.MeshStandardMater
 const meteorTransform=new THREE.Object3D();
 meteors.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 meteors.frustumCulled=false;meteors.visible=false;forest.add(meteors);
-let lastSkyCue=-1,lastSpiritCue=-1;
+const meteorDustCount=18;
+const meteorDustGeometry=new THREE.BufferGeometry();
+const meteorDustPosition=new THREE.BufferAttribute(new Float32Array(meteorCount*meteorDustCount*3),3);
+const meteorDustGlow=new THREE.BufferAttribute(new Float32Array(meteorCount*meteorDustCount),1);
+meteorDustPosition.setUsage(THREE.DynamicDrawUsage);
+meteorDustGlow.setUsage(THREE.DynamicDrawUsage);
+meteorDustGeometry.setAttribute('position',meteorDustPosition);
+meteorDustGeometry.setAttribute('glow',meteorDustGlow);
+const meteorDust=new THREE.Points(meteorDustGeometry,new THREE.ShaderMaterial({
+ transparent:true,depthWrite:false,
+ vertexShader:`
+  attribute float glow; varying float emission;
+  void main(){
+   vec4 view=modelViewMatrix*vec4(position,1.);
+   emission=glow;
+   gl_Position=projectionMatrix*view;
+   gl_PointSize=clamp(29./max(1.,-view.z),2.,9.);
+  }`,
+ fragmentShader:`
+  varying float emission;
+  void main(){
+   float d=length(gl_PointCoord-.5);
+   float halo=1.-smoothstep(.03,.49,d);
+   float core=1.-smoothstep(.02,.24,d);
+   gl_FragColor=vec4(mix(vec3(.88,.23,.04),vec3(1.,.78,.39),core),emission*halo);
+   #include <colorspace_fragment>
+  }`
+}));
+meteorDust.frustumCulled=false;meteorDust.visible=false;forest.add(meteorDust);
+const meteorProgress=new Float32Array(meteorCount).fill(-1);
+const meteorSoundFrom=new THREE.Vector3(),meteorSoundTo=new THREE.Vector3();
+let lastMeteorSound=-Infinity,lastSpiritCue=-1;
 function updateSkyEncounter(active,age,time){
  smokeTime.value=time;
  const guideAge=age-32;
  const showGuides=active&&guideAge>=0&&guideAge<59;
  const shower=age-57;
- meteors.visible=active&&shower>=0&&shower<18;
+ meteors.visible=meteorDust.visible=active&&shower>=0&&shower<18;
  for(const [i,spirit] of spirits.entries()){
   spirit.root.visible=spirit.trail.visible=showGuides;
   if(!showGuides)continue;
@@ -1171,7 +1228,7 @@ function updateSkyEncounter(active,age,time){
   spirit.detail.needsUpdate=true;
   spirit.trail.material.opacity=.16*fade*roomContrast;
  }
- if(!active){lastSkyCue=lastSpiritCue=-1;return;}
+ if(!active){lastSpiritCue=-1;lastMeteorSound=-Infinity;meteorProgress.fill(-1);return;}
  const audio=soundtrack.enabled&&soundtrack.ctx?.state==='running';
  const beat=Math.floor(guideAge/8);
  if(showGuides&&beat!==lastSpiritCue){
@@ -1191,16 +1248,27 @@ function updateSkyEncounter(active,age,time){
   meteorTransform.scale.set(size*1.18,size*.72,size*.88);
   meteorTransform.updateMatrix();
   meteors.setMatrixAt(i,meteorTransform.matrix);
+  const {x,y,z}=meteorTransform.position;
+  for(let j=0;j<meteorDustCount;j++){
+   const index=i*meteorDustCount+j;
+   const tail=(j*.381966+shower*(1.28+(j%3)*.28)+i*.10)%1;
+   const swirl=j*2.399963+time*(2.8+(i%3)*.39);
+   const orbit=size*(.64+tail*.45);
+   meteorDustPosition.setXYZ(index,x-tail*.36+Math.cos(swirl)*orbit,y+tail*.77+Math.sin(swirl)*orbit*.62,z-tail*.13+Math.sin(swirl)*orbit);
+   const glow=(1-tail)*Math.min(1,size*5)*envelope;
+   meteorDustGlow.setX(index,Math.min(.93,glow*(.62+.38*Math.sin(swirl+time*2)**2)*roomContrast));
+  }
+  if(audio&&envelope>.24&&meteorProgress[i]>=0&&meteorProgress[i]<.38&&u>=.38&&time-lastMeteorSound>.58){
+   lastMeteorSound=time;
+   forest.localToWorld(meteorSoundFrom.set(x-.20,y+.62,z-.07));
+   forest.localToWorld(meteorSoundTo.set(x+.65,y-1.94,z+.22));
+   soundtrack.play(soundtrack.meteorRush,.29*envelope,.86+(i%5)*.08,0,0,[meteorSoundFrom,meteorSoundTo]);
+  }
+  meteorProgress[i]=u;
  }
  meteors.instanceMatrix.needsUpdate=true;
- const tick=Math.floor(shower/1.7);
- if(tick!==lastSkyCue){
-  lastSkyCue=tick;
-  if(audio){
-   soundtrack.play(soundtrack.breath,.11,1.27-tick*.025,1+(tick*3)%7);
-   soundtrack.play(soundtrack.water,.066,1.9-tick*.046,1+(tick*3)%7,.17);
-  }
- }
+ meteorDustPosition.needsUpdate=meteorDustGlow.needsUpdate=true;
+
 }
 
 function updateForest(time,phase,elapsed,release){
@@ -2322,17 +2390,14 @@ const thresholdScript=[
  [13,19,'No vienes a dar vida a este universo.','You do not come here to give this universe life.'],
  [19,23.6,'Vienes a formar parte de sus vínculos.','You come to take part in its relationships.']
 ];
-const portalScript=[
- [2,9,'En el espejo, la figura se deshace en hilos de luz.','In the mirror, the figure unravels into threads of light.'],
- [9,18,'Los hilos se encuentran otra vez. Con lo que se desprende, la figura vuelve a tejerse.','The threads find one another again. From what falls away, the figure weaves itself anew.'],
- [18,26,'Mueves la mano y la luz cambia de rumbo. Cuando te quedas quieto, los hilos siguen tejiéndose.','You move your hand and the light shifts. When you grow still, the threads keep weaving.']
-];
+const portalScript=[[2,9,"Hay vidas que perduran porque se rehacen.","Some lives endure because they keep remaking themselves."],[9,18,"Cada parte nace de una trama que ella misma ayuda a sostener.","Each part grows from a weave that it, in turn, helps sustain."],[18,26,"El encuentro deja huella. Lo vivo encuentra en sí cómo responder.","An encounter leaves a trace. A living being finds within itself how to respond."]];
 const fungiReflection=[79,84,"Autopoiesis: la red se mantiene renovando sus propios filamentos.","Autopoiesis: the network sustains itself by renewing its own threads."];
 const closingReflection=[[0.75,9,"La red sigue tejiéndose. Nosotros también somos seres del universo.","The network keeps weaving. We too are beings of the universe."],[10,19,"Tal vez estamos recordando que siempre fuimos parte de este universo.","Perhaps we are remembering we always belonged to this universe."]];
 const closingPortalReflection=[0.75,9,"Como esa figura, existimos al renovar lo que nos sostiene.","Like that figure, we exist by renewing what sustains us."];
 const voiceCueOrder=[...thresholdScript,...narrationScript,...portalScript,fungiReflection,...closingReflection,closingPortalReflection];
 const voiceCueIndex=new Map(voiceCueOrder.map((cue,index)=>[cue,index]));
 const voiceSpriteCuts={"es":[[0,2.577667],[2.677667,3.070125],[5.847792,2.343],[8.290792,2.343],[10.733792,1.745667],[12.579458,1.377917],[14.057375,2.961667],[17.119042,3.495],[20.714042,2.863542],[23.677583,2.492333],[26.269917,2.513667],[28.883583,2.620333],[31.603917,2.266625],[33.970542,1.809667],[35.880208,2.838917],[38.819125,4.796333],[43.715458,5.287],[49.102458,4.007],[53.209458,4.032167],[57.341625,3.887667],[61.329292,3.5445]],"en":[[0,2.737458],[2.837458,2.840042],[5.7775,2.889333],[8.766833,2.572833],[11.439667,1.88175],[13.421417,1.471167],[14.992583,4.687208],[19.779792,3.667917],[23.547708,2.761833],[26.409542,3.040875],[29.550417,2.366083],[32.0165,2.53925],[34.65575,2.550708],[37.306458,2.588],[39.994458,4.012],[44.106458,5.930708],[50.137167,5.623208],[55.860375,4.784042],[60.744417,4.140292],[64.984708,4.210958],[69.295667,4.189]]};
+const mirrorVoiceCuts={"es":[[0,2.3935],[2.4935,3.717958],[6.311458,3.793667]],"en":[[0,3.401583],[3.501583,4.458417],[8.06,4.968]]};
 const portalVoiceTracks=new Map();
 let storyVoiceWaitUntil=0;
 let portalVoiceContext=null,portalVoiceSource=null,portalVoiceCue=-1,portalVoiceLanguage='';
@@ -2348,13 +2413,18 @@ function unlockPortalVoice(){
  }catch(error){console.warn('[Cosmo Fungi] Narración:',error);}
 }
 function preloadPortalVoice(language,retry=false){
+ loadNarrationTrack(language,retry);
+ loadNarrationTrack('mirror-'+language,retry);
+}
+function loadNarrationTrack(key,retry){
  const context=portalVoiceContext;
  if(!context)return;
- const track=portalVoiceTracks.get(language)||{buffer:null,state:'idle'};
- portalVoiceTracks.set(language,track);
+ const track=portalVoiceTracks.get(key)||{buffer:null,state:'idle'};
+ portalVoiceTracks.set(key,track);
  if(track.state!=='idle'&&!(retry&&track.state==='failed'))return;
  track.state='loading';
- const url=new URL(`audio/story-${language}.mp3?v=r18.50`,document.baseURI);
+ const file=key.startsWith('mirror-')?key:'story-'+key;
+ const url=new URL(`audio/${file}.mp3`,document.baseURI);
  fetch(url).then(response=>{
   if(!response.ok)throw Error('Audio '+response.status);
   return response.arrayBuffer();
@@ -2392,9 +2462,10 @@ function playNarrationCue(cue,age,enabled){
  if(index===portalVoiceCue&&language===portalVoiceLanguage)return;
  stopPortalVoice();
  preloadPortalVoice(language);
- const buffer=portalVoiceTracks.get(language)?.buffer;
+ const mirrorIndex=portalScript.indexOf(cue);
+ const buffer=portalVoiceTracks.get(mirrorIndex<0?language:'mirror-'+language)?.buffer;
  if(!buffer)return;
- const [clipStart,clipLength]=voiceSpriteCuts[language][index];
+ const [clipStart,clipLength]=mirrorIndex<0?voiceSpriteCuts[language][index]:mirrorVoiceCuts[language][mirrorIndex];
  const offset=age-cue[0];
  portalVoiceCue=index;
  portalVoiceLanguage=language;
@@ -2409,7 +2480,7 @@ function updatePortalVoice(time){
  const language=portalLanguage(),enabled=soundtrack.enabled||portalVoiceRequested;
  if(portalVoiceStart===null){
   portalVoiceWaitSince??=time;
-  if(enabled&&(portalVoiceContext?.state!=='running'||!portalVoiceTracks.get(language)?.buffer)
+  if(enabled&&(portalVoiceContext?.state!=='running'||!portalVoiceTracks.get('mirror-'+language)?.buffer)
    &&time-portalVoiceWaitSince<4)return 0;
   portalVoiceStart=time;
   portalVoiceWaitSince=null;
@@ -2435,14 +2506,19 @@ function updateSubtitles(viewer,elapsed){
   paintSubtitle(phrase);
   subtitlePhrase=phrase;
  }
- const {position,orientation}=viewer.transform;
- subtitleOrientation.set(orientation.x,orientation.y,orientation.z,orientation.w);
- const x=-.16;
- const y=mixedReality?-.39:-.54;
- subtitlePanel.scale.setScalar(mode==='obsidian'?.83:.89);
- subtitlePosition.set(x,y,-1.68).applyQuaternion(subtitleOrientation);
- subtitlePanel.position.set(position.x,position.y,position.z).add(subtitlePosition);
- subtitlePanel.quaternion.copy(subtitleOrientation);
+ if(mixedReality&&mirrorRoot.visible){
+  subtitlePosition.set(-1.32,-.06,.08).applyQuaternion(mirrorRoot.quaternion);
+  subtitlePanel.position.copy(mirrorRoot.position).add(subtitlePosition);
+  subtitlePanel.quaternion.copy(mirrorRoot.quaternion);
+  subtitlePanel.scale.setScalar(.67);
+ }else{
+  const {position,orientation}=viewer.transform;
+  subtitleOrientation.set(orientation.x,orientation.y,orientation.z,orientation.w);
+  subtitlePanel.scale.setScalar(mode==='obsidian'?.83:.89);
+  subtitlePosition.set(-.16,-.54,-1.68).applyQuaternion(subtitleOrientation);
+  subtitlePanel.position.set(position.x,position.y,position.z).add(subtitlePosition);
+  subtitlePanel.quaternion.copy(subtitleOrientation);
+ }
  subtitlePanel.material.opacity=mixedReality?1:feedback?Math.min(1,(6-feedbackAge)/.28):Math.min(1,(age-authoredCue[0])/.22,(authoredCue[1]-age)/.28);
 }
 // Guidance has its own sign, spatial lane and cue sound. The authored caption
@@ -2656,7 +2732,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.50', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.51', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
