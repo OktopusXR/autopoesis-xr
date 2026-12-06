@@ -217,7 +217,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.74</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.75</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -266,7 +266,8 @@ function storyPhase(elapsed){
 }
 const frameIntervals=[];
 let encounterMeasured=false;
-let lastSelection=0,encounterStart=0,menuPlaced=false,pinchHeld=false,pulseByVisitor=false;
+let lastSelection=0,encounterStart=0,menuPlaced=false,pulseByVisitor=false;
+let pinchingSources=new Set();
 let mixedReality=false,portalCapable=false;
 let portalOpenedAt=null,standalonePortalEnding=false;
 let hasReturned=false,portalOffered=false,guideMineralChosen=false;
@@ -2518,33 +2519,31 @@ function pulseController(source,strength=.26,duration=60){
   result?.catch(()=>{});
  }catch{}
 }
-function selectLeftCrystal(frame,source,reference){
- const hit=webXRHit(frame,source,reference);
- const action=hit?.object.userData.action;
- const target=action==='chooseMineral'||action==='advance'
-  ?hit.object
-  :menuButtons.find(button=>button.userData.action==='chooseMineral'&&button.userData.mineral===mineralIndex);
- if(!target)return;
+function confirmLeftCrystal(source){
  const previousSelection=lastSelection;
- selectAction(target.userData.action,target);
+ selectAction('confirmMineral');
  if(lastSelection!==previousSelection)pulseController(source);
 }
 function onXRSelect(event){
- if(!menuReady||!menuPlaced||event.inputSource.hand||(mode==='obsidian'&&!crystalMenuPlaced))return;
- if(!mixedReality&&mode==='obsidian'&&event.inputSource.handedness==='left'){
-  if(!leftCrystalTriggerHeld){
-   leftCrystalTriggerHeld=true;
-   selectLeftCrystal(event.frame,event.inputSource,renderer.xr.getReferenceSpace());
+ const source=event.inputSource;
+ if(!menuReady||!menuPlaced||source.hand)return;
+ if(isCrystalRitual()){
+  if(!crystalMenuPlaced)return;
+  if(source.handedness==='left'){
+   if(!leftCrystalTriggerHeld){
+    leftCrystalTriggerHeld=true;
+    confirmLeftCrystal(source);
+   }
+   return;
   }
-  return;
  }
- if(!applyXRRay(event.frame,event.inputSource,renderer.xr.getReferenceSpace()))return;
+ if(!applyXRRay(event.frame,source,renderer.xr.getReferenceSpace()))return;
  const hit=rayHit(),previousSelection=lastSelection;
  fireFromRay(hit);
- if(lastSelection!==previousSelection)pulseController(event.inputSource);
+ if(lastSelection!==previousSelection)pulseController(source);
 }
 function onXRSelectEnd(event){
- if(event.inputSource.handedness==='left')leftCrystalTriggerHeld=false;
+ if(event.inputSource.handedness==='left'&&!event.inputSource.hand)leftCrystalTriggerHeld=false;
 }
 function textPanel(content,w,h,size=52,color='#D8D5CF',background=null){
  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=256;
@@ -2707,26 +2706,86 @@ function addCrystalSelector(){
  addLine(minerals[mineralIndex].process[es?0:1],0,.002,.156,.035,94,'#C1EBE1');
  addButton('advance',es?'Entrar a la red':'Enter the network',0,-.061,.16,.048);
 }
-let watchStickDirection=0,leftCrystalTriggerHeld=false;
-function updateCrystalControls(sources,frame,reference){
- const left=sources.find(source=>source.handedness==='left'&&!source.hand&&source.gamepad);
- const trigger=left?.gamepad.buttons?.[0];
+const wristCenter=new THREE.Vector3(),watchViewer=new THREE.Vector3(),watchOffset=new THREE.Vector3();
+const wristBracelet=new THREE.Mesh(new THREE.TorusGeometry(.036,.004,8,32),
+ new THREE.MeshBasicMaterial({color:0xc5fae7,transparent:true,opacity:.87}));
+wristBracelet.visible=false;
+scene.add(wristBracelet);
+
+function isCrystalRitual(){
+ return mode==='obsidian'&&!mixedReality;
+}
+function positionWristMenu(frame,reference,left,viewer){
+ const wrist=left?.hand?.get('wrist');
+ const pose=frame&&reference&&(wrist?frame.getJointPose(wrist,reference):left?.gripSpace&&frame.getPose(left.gripSpace,reference));
+ if(!pose||!viewer)return false;
+ const {position,orientation}=pose.transform;
+ const eye=viewer.transform.position;
+ wristCenter.set(position.x,position.y,position.z);
+ wristBracelet.position.copy(wristCenter);
+ wristBracelet.quaternion.set(orientation.x,orientation.y,orientation.z,orientation.w);
+ wristBracelet.visible=true;
+ watchViewer.set(eye.x,eye.y,eye.z);
+ watchOffset.subVectors(watchViewer,wristCenter);
+ menuRoot.scale.setScalar(THREE.MathUtils.clamp(watchOffset.length()*.49,.23,.36));
+ menuRoot.position.copy(wristCenter).addScaledVector(watchOffset.normalize(),.035);
+ menuRoot.position.y+=.021;
+ menuRoot.lookAt(watchViewer);
+ menuRoot.updateMatrixWorld(true);
+ return true;
+}
+
+let watchStickActive=false,leftCrystalTriggerHeld=false,leftWatchPinchHeld=false;
+function jointDistance(frame,reference,hand,joint,thumbPosition){
+ const space=hand.get(joint);
+ const p=space&&frame.getJointPose(space,reference)?.transform.position;
+ return p?Math.hypot(p.x-thumbPosition.x,p.y-thumbPosition.y,p.z-thumbPosition.z):null;
+}
+function updateWatchHand(left,frame,reference){
+ const thumb=left.hand.get('thumb-tip');
+ const p=thumb&&frame.getJointPose(thumb,reference)?.transform.position;
+ if(!p)return;
+ const index=jointDistance(frame,reference,left.hand,'index-finger-tip',p);
+ const middle=jointDistance(frame,reference,left.hand,'middle-finger-tip',p);
+ if(index===null||middle===null)return;
+ if(leftWatchPinchHeld){
+  if(index>.041&&middle>.041)leftWatchPinchHeld=false;
+  return;
+ }
+ if(Math.min(index,middle)>=.028)return;
+ leftWatchPinchHeld=true;
+ if(middle<index)confirmLeftCrystal(left);
+ else selectAction('stepMineral',1);
+}
+function updateCrystalControls(left,frame,reference){
+ const trigger=left?.gamepad?.buttons?.[0];
  const down=Boolean(trigger&&(trigger.pressed||trigger.value>(leftCrystalTriggerHeld ? .34 : .62)));
- if(!left||mixedReality||mode!=='obsidian'||!crystalMenuPlaced||!menuReady||!menuPlaced){
-  watchStickDirection=0;
+ if(!isCrystalRitual()||!menuReady||!menuPlaced){
+  watchStickActive=false;
+  leftWatchPinchHeld=false;
   leftCrystalTriggerHeld=down;
   return;
  }
- const axes=left.gamepad.axes;
- const x=Number((axes?.length>=4?axes[2]:axes?.[0])??0);
- if(Math.abs(x)<.24)watchStickDirection=0;
- else if(Math.abs(x)>=.56&&Math.sign(x)!==watchStickDirection){
-  watchStickDirection=Math.sign(x);
-  selectAction('stepMineral',watchStickDirection);
+ if(!left||!crystalMenuPlaced){
+  if(trigger)leftCrystalTriggerHeld=down;
+  return;
+ }
+ if(left.hand){
+  watchStickActive=false;
+  leftCrystalTriggerHeld=false;
+  updateWatchHand(left,frame,reference);
+  return;
+ }
+ leftWatchPinchHeld=false;
+ const axes=left.gamepad?.axes;
+ const x=axes?.length>=4?axes[2]:axes?.[0]??0;
+ if(Math.abs(x)<.24)watchStickActive=false;
+ else if(!watchStickActive&&Math.abs(x)>=.56){
+  watchStickActive=true;
+  selectAction('stepMineral',Math.sign(x));
   pulseController(left,.20,45);
  }
- if(down&&!leftCrystalTriggerHeld)selectLeftCrystal(frame,left,reference);
- // Some runtimes expose only selectstart. Don't undo its latch without button data.
+ if(down&&!leftCrystalTriggerHeld)confirmLeftCrystal(left);
  if(trigger)leftCrystalTriggerHeld=down;
 }
 function addPortalInvitation(){
@@ -2861,7 +2920,8 @@ function selectAction(action,target){
   mode='encounter';encounterStart=performance.now();
   encounterMeasured=false;frameIntervals.length=0;rebuildMenu();
  }
- if(action==='advance'&&mode==='obsidian'&&crystalMenuPlaced&&guideMineralChosen){
+ if(isCrystalRitual()&&crystalMenuPlaced&&(action==='confirmMineral'||(action==='advance'&&guideMineralChosen))){
+  guideMineralChosen=true;
   pulseByVisitor=true;
   triggerBloom(obsidian.getWorldPosition(actionPosition),'ritual');
   encounterStart=now-fungiStart*1000;
@@ -3146,12 +3206,14 @@ function guideSteps(key,input,language){
  const select=selectionSteps[input][i];
  switch(key){
   case 'choose':
-   if(input==='controller')return es
-    ?['Mueve el joystick izquierdo para cambiar.','Confirma con el gatillo izquierdo.','También puedes apuntar a un cristal.']
-    :['Move the left stick to switch crystals.','Confirm with the left trigger.','You can also point at a crystal.'];
-   return input==='waiting'?select:[es?'Elige un cristal en el selector frente a ti.':'Choose a crystal on the selector in front of you.',...select];
   case 'enter':
-   return input==='waiting'?select:[es?'Busca «Entrar a la red» en el selector.':'Find “Enter the network” on the selector.',...select];
+   if(input==='controller')return es
+    ?['Levanta el mando izquierdo para ver el reloj.','Mueve el joystick izquierdo para recorrer.','Pulsa el gatillo izquierdo para confirmar.']
+    :['Raise the left controller to see the watch.','Move the left stick to browse.','Press the left trigger to confirm.'];
+   if(input==='hands')return es
+    ?['Levanta la mano izquierda para ver el reloj.','Pulgar + índice para cambiar de cristal.','Pulgar + dedo medio para confirmar.']
+    :['Raise your left hand to see the watch.','Pinch thumb + index to change crystals.','Pinch thumb + middle finger to confirm.'];
+   return es?['Levanta la mano o el mando izquierdo.']:['Raise your left hand or controller.'];
   default:return select;
  }
 }
@@ -3198,7 +3260,7 @@ function drawInstruction(key,language,input){
  ctx.font='600 84px system-ui, sans-serif';ctx.fillText(entry[2],81,151,102);
  ctx.textAlign='left';
  ctx.font='700 29px system-ui, sans-serif';
- ctx.fillText(es?'INSTRUCCIÓN':'INSTRUCTION',151,48);
+ ctx.fillText(isCrystalRitual()?'RITUAL':es?'INSTRUCCIÓN':'INSTRUCTION',151,48);
  ctx.fillStyle='#FFFFFF';ctx.font='700 57px system-ui, sans-serif';
  ctx.fillText(entry[es?0:1],151,111,823);
  ctx.fillStyle='#DEFFF7';ctx.font='500 40px system-ui, sans-serif';
@@ -3210,9 +3272,9 @@ function updateInstruction(viewer,now,storyTime,sources){
  instructionPanel.visible=Boolean(key);
  if(!key){instructionKey='';return;}
  const language=lang.value;
- const controller=sources.find(source=>!source.hand&&source.gamepad&&source.targetRayMode==='tracked-pointer'&&source.handedness==='right')
-  ||sources.find(source=>!source.hand&&source.gamepad&&source.targetRayMode==='tracked-pointer');
- const input=controller?'controller':sources.some(source=>source.hand)?'hands':'waiting';
+ const activeSources=isCrystalRitual()?sources.filter(source=>source.handedness==='left'):sources;
+ const controller=activeSources.find(source=>!source.hand&&source.gamepad&&source.targetRayMode==='tracked-pointer');
+ const input=controller?'controller':activeSources.some(source=>source.hand)?'hands':'waiting';
  if(key!==instructionKey||language!==instructionLanguage||input!==instructionInput){
   drawInstruction(key,language,input);
   if(key!==instructionKey){
@@ -3272,12 +3334,12 @@ renderer.xr.addEventListener('sessionstart',()=>{
  landing.hidden=true;
  $('previewControls').hidden=true;
  previewPhase='menu';
- closingMenuReady=false;crystalMenuPlaced=false;watchStickDirection=0;leftCrystalTriggerHeld=false;lastSelection=-Infinity;
- mode='menu';menuReady=true;menuPlaced=false;pinchHeld=false;
+ closingMenuReady=false;crystalMenuPlaced=false;watchStickActive=false;leftWatchPinchHeld=false;leftCrystalTriggerHeld=false;lastSelection=-Infinity;
+ mode='menu';menuReady=true;menuPlaced=false;pinchingSources.clear();
 });
 renderer.xr.addEventListener('sessionend',()=>{
  const finished=mode==='end'&&closingMenuReady;
- closingMenuReady=false;crystalMenuPlaced=false;watchStickDirection=0;leftCrystalTriggerHeld=false;
+ closingMenuReady=false;crystalMenuPlaced=false;watchStickActive=false;leftWatchPinchHeld=false;leftCrystalTriggerHeld=false;
  stopPortalVoice();
  enteringVR=false;
  roomLightProbe=null;
@@ -3290,9 +3352,9 @@ renderer.xr.addEventListener('sessionend',()=>{
  portalCapable=false;portalOpenedAt=null;
  activeBloom.visible=false;bloomStarted=-Infinity;
  subtitlePanel.visible=false;instructionPanel.visible=false;instructionKey='';
- obsidianHalo.visible=false;
+ obsidianHalo.visible=false;wristBracelet.visible=false;
  for(const hand of Object.values(livingHands))hand.root.visible=false;
- session=null;menuReady=false;menuPlaced=false;pinchHeld=false;landing.hidden=false;enter.disabled=enterVR.disabled=enterPortal.disabled=false;mode='menu';
+ session=null;menuReady=false;menuPlaced=false;pinchingSources.clear();landing.hidden=false;enter.disabled=enterVR.disabled=enterPortal.disabled=false;mode='menu';
  if(finished){
   setStatus(lang.value==='es'?'Puede continuar un nuevo participante.':'A new participant can continue.');
   enter.focus();
@@ -3326,7 +3388,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.74', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.75', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -3380,7 +3442,7 @@ renderer.setAnimationLoop((now,frame)=>{
  animateBloom(now);
  updateMycelium(now,isVR&&!mixedReality&&mode==='fungi'&&!portalOffered,dt);
  menuRoot.visible=isVR&&menuPlaced;
- if(!isVR){instructionPanel.visible=false;instructionKey='';focusDot.visible=false;watchBeam.visible=false;firstWeaveLabel.visible=false;guideThread.visible=false;}
+ if(!isVR){wristBracelet.visible=false;instructionPanel.visible=false;instructionKey='';focusDot.visible=false;watchBeam.visible=false;firstWeaveLabel.visible=false;guideThread.visible=false;}
  if(isVR){
   const reference=renderer.xr.getReferenceSpace(),sources=Array.from(session?.inputSources||[]);
   const viewer=frame&&reference?frame.getViewerPose(reference):null;
@@ -3407,12 +3469,6 @@ renderer.setAnimationLoop((now,frame)=>{
     frameIntervals.length=0;
     rebuildMenu();
   }
-  if(viewer&&!mixedReality&&mode==='obsidian'&&!crystalMenuPlaced){
-   positionMenuAnchor(viewer,-.30);
-   menuRoot.translateX(-.48);
-   anchoredMenuPosition.copy(menuRoot.position);
-   crystalMenuPlaced=true;
-  }
   if(viewer&&!mixedReality&&mode==='fungi'&&!portalOffered&&!hasReturned&&storyTime>=portalGateTime){
    portalOffered=true;
    positionMenuAnchor(viewer,.02);
@@ -3428,7 +3484,12 @@ renderer.setAnimationLoop((now,frame)=>{
   if(firstWeaveLabel.visible){const eye=viewer.transform.position;firstWeaveLabel.lookAt(weaveLook.set(eye.x,eye.y,eye.z));}
   drawLivingHands(frame,reference,sources);
   animateMirror(viewer,frame,reference,sources,time,dt);
-  if(mixedReality&&mirrorRoot.visible){
+  const left=sources.find(source=>source.handedness==='left'&&(source.hand||source.gripSpace));
+  wristBracelet.visible=false;
+  crystalMenuPlaced=isCrystalRitual()&&menuPlaced&&positionWristMenu(frame,reference,left,viewer);
+  if(isCrystalRitual()){
+   menuRoot.visible=crystalMenuPlaced;
+  }else if(mixedReality&&mirrorRoot.visible){
    menuRoot.scale.setScalar(1);
    menuRoot.position.copy(mirrorRoot.position);
    menuRoot.quaternion.copy(mirrorRoot.quaternion);
@@ -3438,14 +3499,16 @@ renderer.setAnimationLoop((now,frame)=>{
    menuRoot.position.copy(anchoredMenuPosition);
    menuRoot.quaternion.copy(anchoredMenuRotation);
   }
-  updateCrystalControls(sources,frame,reference);
+  updateCrystalControls(left,frame,reference);
   let pointedHit;
-  for(const source of sources){
+  const ritual=isCrystalRitual();
+  const aimingSources=ritual?(crystalMenuPlaced?sources.filter(source=>source.handedness==='right'):[]):sources;
+  for(const source of aimingSources){
    pointedHit ||= webXRHit(frame,source,reference);
   }
-  let anyPinching=false;
+  const currentPinches=new Set();
   if(frame&&reference){
-   for(const source of sources){
+   for(const source of aimingSources){
     if(!source.hand)continue;
     const tip=source.hand.get('index-finger-tip');
     const thumb=source.hand.get('thumb-tip');
@@ -3456,8 +3519,8 @@ renderer.setAnimationLoop((now,frame)=>{
     if(indexPose&&thumbPose){
      const a=indexPose.transform.position,b=thumbPose.transform.position;
      const pinching=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<.034;
-     if(pinching)anyPinching=true;
-     if(pinching&&!pinchHeld&&(mode!=='obsidian'||crystalMenuPlaced)){
+     if(pinching)currentPinches.add(source);
+     if(pinching&&!pinchingSources.has(source)){
       const nativeRay=applyXRRay(frame,source,reference);
       let hit=nativeRay?rayHit():undefined;
       if(!hit&&distalPose){
@@ -3497,7 +3560,7 @@ renderer.setAnimationLoop((now,frame)=>{
     button.material.color.setScalar(THREE.MathUtils.damp(button.material.color.r,lighting,14,dt));
    }
   }
-  pinchHeld=anyPinching;
+  pinchingSources=currentPinches;
   const portalElapsed=mixedReality&&mirrorPlaced?updatePortalVoice(time):0;
   if(mixedReality){
    updateSubtitles(viewer,portalElapsed);
