@@ -219,7 +219,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.83</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.84</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -3027,7 +3027,7 @@ function addClosingMenu(){
   }
   ctx.fillStyle='#b1f8e8';ctx.fillRect(510,33,4,4);
  });
- addClosingText([es?'C O S M O   F U N G I   /   E P Í L O G O':'C O S M O   F U N G I   /   E P I L O G U E'],50,46,.15,1.2,{
+ addClosingText(['C O S M O   F U N G I'],50,46,.15,1.2,{
   font:'600 25px "DM Sans", system-ui, sans-serif',color:'#b1f8e8',spacing:0
  });
  addClosingText(['Autopoesis XR'],90,118,.48,1.4,{
@@ -3694,7 +3694,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.83', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.84', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
