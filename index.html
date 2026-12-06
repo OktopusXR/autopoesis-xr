@@ -216,7 +216,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.64</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.65</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -692,8 +692,8 @@ renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local');renderer.xr.
 renderer.domElement.className='webgl';document.body.appendChild(renderer.domElement);
 const forest = new THREE.Group();
 scene.add(forest);
-scene.background=new THREE.Color(0x080e18);
-scene.fog = new THREE.FogExp2(0x101920,.083);
+scene.background=new THREE.Color(0x100c25);
+scene.fog = new THREE.FogExp2(0x18122f,.083);
 renderer.xr.setFramebufferScaleFactor(.92);
 const sceneFill=new THREE.HemisphereLight(0xbfccff,0x32114f,1.65);
 scene.add(sceneFill);
@@ -781,8 +781,7 @@ for(let i=0;i<rockPositions.count;i++){
  const variation=1+.14*Math.sin(x*7+z*3)*Math.cos(y*6-z*3)+.07*Math.sin(z*13+y*8);
  rockPositions.setXYZ(i,x*variation,y*variation,z*variation);
  const lamination=smooth(y+.30*Math.sin(x*9+z*5),.10,.80);
- const lichen=smooth(Math.sin(x*5.7+z*2.)*Math.cos(y*7.1-z*3.2)+y*.52,.36,.92);
- color.set(0x414b58).lerp(new THREE.Color(0x798174),lamination).lerp(new THREE.Color(0xa6a545),lichen*.78);
+ color.set(0x9d8abd).lerp(new THREE.Color(0x9fc9d2),lamination);
  rockTints.push(color.r,color.g,color.b);
 }
 stoneGeometry.computeVertexNormals();
@@ -797,7 +796,7 @@ function stone(index,x,z,size){
  transform.rotation.set(0,between(0,6.28),0);
  transform.updateMatrix();
  stones.setMatrixAt(index,transform.matrix);
- stones.setColorAt(index,color.setHSL(between(.51,.67),between(.13,.29),between(.35,.59)));
+ stones.setColorAt(index,color.setHSL(between(.56,.77),between(.21,.49),between(.39,.62)));
  if(index<26)nodes.push(new THREE.Vector3(x,y+size*.58,z));
 }
 stone(0,-.92,-1.62,.66);
@@ -820,7 +819,7 @@ spineGeometry.computeVertexNormals();
 const trunks=new THREE.InstancedMesh(spineGeometry,spectralSurface({roughness:.43,grain:1.3,glint:.54}),4*72);
 forest.add(trunks);
 const forks=[];
-const structurePalette=[0x63776a,0x818d59,0x727695,0xb4a672,0x526c7d];
+const structurePalette=[0x777aa6,0x7fa8a8,0xa480bc,0xc092a9,0x557a98];
 let branchIndex=0;
 function branch(a,b,radius){
  transform.position.copy(a).lerp(b,.5);
@@ -1760,7 +1759,7 @@ const rhizomeHabitat=new THREE.Group();
 rhizomeHabitat.visible=false;
 forest.add(rhizomeHabitat);
 const habitatSites=[
- [-1.03,-1.98,1.23,1], [1.29,-2.43,1.58,-1], [-2.49,-3.89,1.93,1],
+ [-.97,-2.22,1.46,1], [1.08,-2.68,1.91,-1], [-2.49,-3.89,1.93,1],
  [2.84,-4.39,.82,-1], [-2.38,-.26,.79,-1], [2.46,1.14,1.18,1], [.38,-5.38,1.58,-1]
 ];
 const habitatVertices=[],habitatIndices=[],habitatColors=[],habitatPods=[];
@@ -1812,8 +1811,8 @@ function foldedHabitatMembrane(lobed){
   for(let j=0;j<=around;j++){
    const a=(j/around-.5)*(lobed?Math.PI*1.74:Math.PI*1.24);
    const scallop=1+t*t*(.18*Math.cos(a*5)+.075*Math.sin(a*11+t*3));
-   const r=(.034+t*(lobed?.39:.42))*scallop;
-   const rise=.44*t-.19*t*t+.12*t*t*Math.cos(a*3+t*4);
+   const r=(.045+t*(lobed?.55:.58))*scallop;
+   const rise=.55*t-.22*t*t+.17*t*t*Math.cos(a*3+t*4);
    positions.push(Math.sin(a)*r,rise-.115,Math.cos(a)*r*(lobed?.74:.54)+.09*t*t);
    if(i<radial&&j<around){
     const c=i*(around+1)+j,d=c+around+1;
@@ -1854,12 +1853,12 @@ const habitatPodMaterial=new THREE.ShaderMaterial({
    float wave=.5+.5*sin(t*.96+shell.z*4.);
    vec2 offset=shell.xy+vec2(.15*sin(t*.67),.11*cos(t*.92));
    float pupil=exp(-dot(offset,offset)*(5.4+morph*1.85))*(.69+.31*wave);
-   vec3 outer=morph<.5?vec3(.50,.24,.83):morph<1.5?vec3(.14,.38,.96):vec3(.96,.54,.13);
-   vec3 inner=morph<.5?vec3(.69,.56,.96):morph<1.5?vec3(.27,.73,1.):vec3(1.,.33,.065);
+   vec3 outer=morph<.5?vec3(.59,.43,.92):morph<1.5?vec3(.32,.80,.86):vec3(.79,.53,.86);
+   vec3 inner=morph<.5?vec3(.82,.72,1.):morph<1.5?vec3(.64,1.,.91):vec3(.98,.73,.74);
    vec3 membrane=outer*(.12+.16*wave)+outer*rim*(.35+.7*lace);
    vec3 filaments=mix(outer,vec3(.93,.89,1.),.31)*seam*(.19+.22*rim);
    vec3 light=membrane+filaments+inner*pupil*.77;
-   float opacity=.19+.41*rim+.24*pupil+.13*seam+.09*roomVisual;
+   float opacity=.27+.41*rim+.24*pupil+.17*seam+.12*roomVisual;
    gl_FragColor=vec4(light*(.93+.31*roomVisual),habitatGlow*clamp(opacity,0.,.91));
    #include <colorspace_fragment>
   }`
@@ -1888,7 +1887,7 @@ for(const [index,[x,z,height,bend]] of habitatSites.entries()){
   const pod=new THREE.Mesh(j===0?habitatFans[index%2]:habitatPodGeometry,habitatPodMaterials[(index+j*2)%habitatPodMaterials.length]);
   pod.position.copy(location).add(new THREE.Vector3(0,j===0?.055:.028,0));
   pod.rotation.set(.28+j*.22,(index%3-1)*.48,bend*(.21+j*.28));
-  const size=j===0?1.08+index%3*.24:.63;
+  const size=j===0?(index<2?1.38:1.12+index%3*.18):.68;
   pod.scale.setScalar(size);
   rhizomeHabitat.add(pod);
   habitatPods.push({mesh:pod,height:pod.position.y,size,phase:index*1.41+j*2.36});
@@ -1915,12 +1914,14 @@ rhizomeHabitat.add(new THREE.Mesh(habitatGeometry,spectralSurface({
  vertexColors:true,roughness:.91,grain:3.1,glint:.16,side:THREE.DoubleSide
 })));
 function updateRhizomeHabitat(time,phase,elapsed){
- rhizomeHabitat.visible=phase==='fungi'||phase==='end';
+ rhizomeHabitat.visible=phase==='encounter'||phase==='obsidian'||phase==='fungi'||phase==='end';
  if(!rhizomeHabitat.visible)return;
- habitatGlow.value=.40+.60*smooth(elapsed,fungiStart,fungiStart+13);
+ const arrival=smooth(elapsed,0,5);
+ const bloom=smooth(elapsed,fungiStart,fungiStart+13);
+ habitatGlow.value=.67+.23*arrival+.10*bloom;
  for(const {mesh,height,size,phase:offset} of habitatPods){
   const breath=Math.sin(time*.82+offset);
-  const opening=.64+.36*smooth(elapsed,fungiStart,fungiStart+13);
+  const opening=.79+.12*arrival+.09*bloom;
   mesh.position.y=height+.035*breath;
   mesh.scale.set(size*opening*(1+.085*breath),size*(1-.062*breath),size*opening*(1+.065*breath));
  }
@@ -3428,7 +3429,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.64', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.65', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
