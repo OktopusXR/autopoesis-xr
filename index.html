@@ -164,13 +164,11 @@ canvas.webgl{touch-action:none}
     <img class="quest-code" width="656" height="656" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAlAAAAJQAQAAAABpmWfoAAACC0lEQVR42u3dy07EMAwF0Ir//2cQGpXEjlsWFGcWp9JIM2k5iyyunFc5Ph+7DhQKhUKhUCgUCoVCoVAoFOrfqCNcr5bzc7a8flfPfl8fx2MXCoVCFdfIqynEflJpfD9/18/KKxQK1ZtXZ8sRqq5RT90/q9tRKNSuvBrfczbJKxQK9W711RgFyisUCvVeeRWzK8+4r7ll/gqFQu3Jq9h6/6kE3Y5CoXry6mK7w1JVXf+FbkehUJ3jwThjNSfUXFvVqaXbUShUV30Vq6i44yrPtccck1coFKq3vhr1VFVLxboq73uXVygUqjev8h72mFdzqq31l7xCoVA7xoOx1oq7reZ7MbF0OwqF6sqr6gROXYVZH0ShUPvHgzmT1vmta0G3o1Co/vFgvX8h3p9XCuUVCoXqHg/OFVQe++V76yke3Y5CoTrrq/nUTd5tta4l2n+FQqF25NV6NnA+VVjtgM8ppttRKFTfeHA9fbPOuMdqS16hUKg99VWdS/lM4bgf0063o1Co3vrqbr97tf9dfYVCofrrq9yasyy/p8H6IAqF2j0ezCuE1Ttm8ry8vEKhUL15dbZUY7/1fw86j4NCod4jr+Zv1Rv91tTS7SgUald9dbXXKq8cyisUCtWfV7+fcl7HjOorFArVn1exdV0drN/mLq9QKFR3Xv39QqFQKBQKhUKhUCgUCoVCoR6nvgBqgO28ZbhEGAAAAABJRU5ErkJggg==" alt="Código QR para abrir Autopoesis en Quest">
     <div>
      <ol>
-      <li id="questStep1">Deja este QR visible en el teléfono y ponte el visor.</li>
-      <li id="questStep2">Pulsa el botón Meta del control derecho para abrir el Navegador del visor.</li>
-      <li id="questStep3">Selecciona la barra superior para abrir Controles rápidos y elige Escáner de códigos QR. También puedes buscarlo en el Navegador o abrirlo desde Cámara.</li>
-      <li id="questStep4">Mira la pantalla del teléfono. Centra el QR en el recuadro del escáner y espera a que aparezca el enlace.</li>
-      <li id="questStep5">Selecciona el enlace. En Meta Quest Browser, pulsa Entrar a la experiencia.</li>
+      <li id="questStep1">En el visor, abre Cámara y elige Escáner de códigos QR.</li>
+      <li id="questStep2">Mira este QR en tu teléfono con el visor y abre el enlace que aparece.</li>
+      <li id="questStep3">En la página, pulsa «Entrar en realidad virtual».</li>
      </ol>
-     <p id="questFallback">Si no aparece Escáner de códigos QR, abre Meta Quest Browser y escribe esta dirección.</p>
+     <p id="questFallback">¿No ves el escáner? Abre el navegador del visor y escribe esta dirección:</p>
      <a id="questAddress" href="https://oktopusxr.github.io/autopoesis-xr/">https://oktopusxr.github.io/autopoesis-xr/</a>
      <h2 id="questExpectTitle">Qué encontrarás</h2>
      <p id="questExpect">Podrás mirar alrededor, elegir un cristal y ver cómo responde una red de luz. Si tu visor admite realidad mixta, un portal te permitirá ver un reflejo de partículas en tu habitación. Puedes seguir las señales y usar las manos o el gatillo del control. También puedes observar sin seleccionar nada.</p>
@@ -279,23 +277,19 @@ function savePrefs(){try{sessionStorage.setItem('autoXR.language',lang.value);se
 const questGuideCopy={
  "es": [
   "Abrir en Meta Quest con QR",
-  "Deja este QR visible en el teléfono y ponte el visor.",
-  "Pulsa el botón Meta del control derecho para abrir el Navegador del visor.",
-  "Selecciona la barra superior para abrir Controles rápidos y elige Escáner de códigos QR. También puedes buscarlo en el Navegador o abrirlo desde Cámara.",
-  "Mira la pantalla del teléfono. Centra el QR en el recuadro del escáner y espera a que aparezca el enlace.",
-  "Selecciona el enlace. En Meta Quest Browser, pulsa Entrar a la experiencia.",
-  "Si no aparece Escáner de códigos QR, abre Meta Quest Browser y escribe esta dirección.",
+  "En el visor, abre Cámara y elige Escáner de códigos QR.",
+  "Mira este QR en tu teléfono con el visor y abre el enlace que aparece.",
+  "En la página, pulsa «Entrar en realidad virtual».",
+  "¿No ves el escáner? Abre el navegador del visor y escribe esta dirección:",
   "Qué encontrarás",
   "Podrás mirar alrededor, elegir un cristal y ver cómo responde una red de luz. Si tu visor admite realidad mixta, un portal te permitirá ver un reflejo de partículas en tu habitación. Puedes seguir las señales y usar las manos o el gatillo del control. También puedes observar sin seleccionar nada."
  ],
  "en": [
   "Open on Meta Quest with a QR code",
-  "Keep this QR code visible on your phone and put on the headset.",
-  "Press the Meta button on the right controller to open Navigator.",
-  "Select the top status bar to open Quick controls and choose QR Code Scanner. You can also find it in Navigator search or the Camera app.",
-  "Look at the phone screen. Center the QR code in the scanner frame and wait for the link to appear.",
-  "Select the link. In Meta Quest Browser, choose Enter the experience.",
-  "If QR Code Scanner is missing, open Meta Quest Browser and enter this address.",
+  "On your headset, open Camera and select QR Code Scanner.",
+  "Look at this QR code on your phone through the headset and open the link that appears.",
+  "On the page, select “Enter virtual reality.”",
+  "Can’t find the scanner? Open the headset browser and enter this address:",
   "What you will find",
   "Look around, choose a crystal and see how a network of light responds. If your headset supports mixed reality, a portal lets you see a particle reflection in your room. Follow the signs using your hands or the controller trigger. You can also watch without selecting anything."
  ]
@@ -303,7 +297,7 @@ const questGuideCopy={
 function refreshDOM(){
  document.documentElement.lang=lang.value;
  const guideText=questGuideCopy[lang.value];
- ['questGuideTitle','questStep1','questStep2','questStep3','questStep4','questStep5','questFallback','questExpectTitle','questExpect'].forEach((id,index)=>{$(id).textContent=guideText[index]});
+ ['questGuideTitle','questStep1','questStep2','questStep3','questFallback','questExpectTitle','questExpect'].forEach((id,index)=>{$(id).textContent=guideText[index]});
  const aboutCopy={
   experienceFormat:['EXPERIENCIA WEBXR PARA META QUEST','WEBXR EXPERIENCE FOR META QUEST'],
   journeyHint:['Explora una red viva que se rehace a sí misma, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela.','Explore a living network that keeps remaking itself, inspired by Humberto Maturana and Francisco Varela’s concept of autopoiesis.'],
