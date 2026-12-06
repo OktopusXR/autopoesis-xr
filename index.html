@@ -205,7 +205,7 @@ canvas.webgl{touch-action:none}
       <p id="aboutAuthorText">Ricardo P. Tapia Fernández es artista tecnocreativo, programador de videojuegos, diseñador de obras interactivas y fundador de Oktopus Art Studio. Desde hace más de veinte años explora el vínculo entre arte, naturaleza, ancestralidad, ciencia y tecnología mediante experiencias inmersivas. Ha presentado su trabajo en el Shanghai Interactive Forum, Sónar+D, Motus Taiwan Fulldome Festival y el Salón XR de MUTEK Buenos Aires. Su práctica abarca experiencias XR, mundos virtuales y performances interactivas que integran cuerpo, tecnología y conciencia.</p>
      </div>
      <div>
-      <h2 id="aboutTech">Tecnologías</h2>
+      <h2 id="aboutTech">Tecno creatividad</h2>
       <p id="aboutTechText">La obra funciona en Meta Quest Browser mediante WebXR y Three.js. Combina realidad virtual, realidad mixta con el entorno visible, seguimiento de manos, mandos con vibración compatible, sonido espacial y narración bilingüe.</p>
      </div>
     </div>
@@ -219,7 +219,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.70</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.71</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -311,7 +311,7 @@ function refreshDOM(){
   aboutThemeText:['Cosmo Fungi imagina una red micelial que se sostiene al renovarse. Tus gestos cambian por un momento cómo circulan la luz y el sonido. La red conserva su propio ritmo.','Cosmo Fungi imagines a mycelial network that sustains itself through renewal. Your gestures briefly change the paths of light and sound. The network keeps its own rhythm.'],
   aboutAuthor:['Autor','Artist'],
   aboutAuthorText:["Ricardo P. Tapia Fernández es artista tecnocreativo, programador de videojuegos, diseñador de obras interactivas y fundador de Oktopus Art Studio. Desde hace más de veinte años explora el vínculo entre arte, naturaleza, ancestralidad, ciencia y tecnología mediante experiencias inmersivas. Ha presentado su trabajo en el Shanghai Interactive Forum, Sónar+D, Motus Taiwan Fulldome Festival y el Salón XR de MUTEK Buenos Aires. Su práctica abarca experiencias XR, mundos virtuales y performances interactivas que integran cuerpo, tecnología y conciencia.","Ricardo P. Tapia Fernández is a creative technologist, video game programmer, interactive artist and founder of Oktopus Art Studio. For more than twenty years, he has explored connections between art, nature, ancestral knowledge, science and technology through immersive experiences. He has presented his work at the Shanghai Interactive Forum, Sónar+D, Motus Taiwan Fulldome Festival and MUTEK Buenos Aires’ XR Salon. His practice spans XR experiences, virtual worlds and interactive performances that bring together the body, technology and consciousness."],
-  aboutTech:['Tecnologías','Technology'],
+  aboutTech:['Tecno creatividad','Techno-creativity'],
   aboutTechText:['La obra funciona en Meta Quest Browser mediante WebXR y Three.js. Combina realidad virtual, realidad mixta con el entorno visible, seguimiento de manos, mandos con vibración compatible, sonido espacial y narración bilingüe.','The work runs in Meta Quest Browser with WebXR and Three.js. It combines virtual reality, mixed reality with passthrough, hand tracking, compatible controller haptics, spatial sound and bilingual narration.'],
   authorWebsite:['Sitio web','Website'],
   authorVideo:['YouTube · Entrevista','YouTube · Interview']
@@ -3299,7 +3299,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.70', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.71', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
