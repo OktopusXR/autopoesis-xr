@@ -123,7 +123,7 @@ h1{font-family:"Instrument Serif",Georgia,serif;font-weight:400;font-size:clamp(
 
 #previewControls{position:fixed;z-index:12;inset:auto 12px max(12px,env(safe-area-inset-bottom));width:min(100% - 24px,620px);margin:auto;padding:12px;border:1px solid #7e9a7a88;border-radius:16px;background:#101b1af5;color:#f6efe7}
 #previewControls[hidden]{display:none}
-#previewCaption{position:fixed;z-index:11;left:50%;transform:translateX(-50%);bottom:max(150px,calc(115px + env(safe-area-inset-bottom)));width:max-content;max-width:min(88vw,660px);padding:.52em .8em;border-radius:.55em;background:#07090edb;color:#fffaf4;font:600 clamp(15px,2.5vw,20px)/1.3 "DM Sans",system-ui;text-align:center;pointer-events:none}
+#previewCaption{position:fixed;z-index:11;left:50%;transform:translateX(-50%);bottom:max(135px,calc(var(--preview-toolbar-height, 110px) + 27px + env(safe-area-inset-bottom)));width:max-content;max-width:min(88vw,660px);padding:.52em .8em;border-radius:.55em;background:#07090edb;color:#fffaf4;font:600 clamp(15px,2.5vw,20px)/1.3 "DM Sans",system-ui;text-align:center;pointer-events:none}
 .previewToolbar{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .previewToolbar{justify-content:space-between;margin-bottom:8px}
 .previewToolbar div{display:flex;gap:6px;flex-wrap:wrap}
@@ -1488,6 +1488,10 @@ let previewMirror=false,previewMirrorAge=0;
 const previewPose={transform:{position:camera.position,orientation:camera.quaternion}};
 let previewLoadAt=null;
 const previewControls=$('previewControls');
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{
+ const toolbarHeight=previewControls.getBoundingClientRect().height;
+ if(toolbarHeight>0)document.documentElement.style.setProperty('--preview-toolbar-height',toolbarHeight+'px');
+}).observe(previewControls);
 $('previewBtn').disabled=false;
 $('previewBtn').addEventListener('click',()=>{
  soundtrack.wake();
@@ -5093,15 +5097,16 @@ renderer.setAnimationLoop((now,frame)=>{
  sceneFill.intensity=1.65*roomContrast;
  key.intensity=2.05*(.55+.45*roomContrast);
  if(!isVR&&previewPhase!=='menu'&&!enteringVR){
+  const previewStep=Math.max(0,Math.min(frameInterval/1000,.22));
   if(previewMirror){
    const ready=portalVoiceTracks.get('mirror-'+portalLanguage())?.state;
-   if(!soundtrack.enabled||ready==='ready'||ready==='failed'||time-(previewLoadAt??=time)>3)previewMirrorAge+=dt;
+   if(!soundtrack.enabled||ready==='ready'||ready==='failed'||time-(previewLoadAt??=time)>3)previewMirrorAge+=previewStep;
    if(previewMirrorAge*1000>=portalDuration){
     previewMirror=false;mirrorRoot.visible=false;mirrorPlaced=false;
     stopPortalVoice();resetEndingWorld();previewElapsed=closingStart;previewPhase='end';
    }
   }else{
-  previewElapsed=Math.min(closingStart+closingDuration,previewElapsed+dt);
+  previewElapsed=Math.min(closingStart+closingDuration,previewElapsed+previewStep);
   previewPhase=storyPhase(previewElapsed);
   }
  }
