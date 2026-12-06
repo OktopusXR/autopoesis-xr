@@ -123,6 +123,7 @@ h1{font-family:"Instrument Serif",Georgia,serif;font-weight:400;font-size:clamp(
 
 #previewControls{position:fixed;z-index:12;inset:auto 12px max(12px,env(safe-area-inset-bottom));width:min(100% - 24px,620px);margin:auto;padding:12px;border:1px solid #7e9a7a88;border-radius:16px;background:#101b1af5;color:#f6efe7}
 #previewControls[hidden]{display:none}
+#previewCaption{position:fixed;z-index:11;left:50%;transform:translateX(-50%);bottom:max(150px,calc(115px + env(safe-area-inset-bottom)));width:max-content;max-width:min(88vw,660px);padding:.52em .8em;border-radius:.55em;background:#07090edb;color:#fffaf4;font:600 clamp(15px,2.5vw,20px)/1.3 "DM Sans",system-ui;text-align:center;pointer-events:none}
 .previewToolbar{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .previewToolbar{justify-content:space-between;margin-bottom:8px}
 .previewToolbar div{display:flex;gap:6px;flex-wrap:wrap}
@@ -237,9 +238,10 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.94</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.95</span></p>
  </div>
 </main>
+<p id="previewCaption" hidden></p>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
  <div class="previewToolbar">
   <strong id="previewTitle">Experiencia 360°</strong>
@@ -260,6 +262,7 @@ if(window.matchMedia('(max-width: 760px) and (pointer: coarse)').matches){
 <script type="module">
 async function initializeExperience(){
 const $=id=>document.getElementById(id);
+const requestedPreview=new URLSearchParams(location.search).get('vista');
 const enter=$('enter'),enterVR=$('enterVR'),enterPortal=$('enterPortal'),landing=$('landing'),status=$('status'),lang=$('lang'),subs=$('subs');
 const copy={
  es:{tagline:'Recordar que somos del universo.',enter:'ENTRAR',about:'SOBRE LA OBRA',lab:'LABORATORIO VR',language:'Idioma',subtitles:'Subtítulos',ready:'Listo para Meta Quest 3. Entra para ver el vestíbulo VR.',unsupported:'Este navegador no permite VR inmersiva. Prueba en Meta Quest Browser.',loading:'Preparando experiencia inmersiva…',aboutText:'Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La red se teje, se deshace y se vuelve a formar con sus propios filamentos. Esa renovación evoca la autopoiesis de Maturana y Varela: una red viva produce y renueva lo que la sostiene. El encuentro con un cristal, con la red o con tu habitación cambia relaciones dentro de la obra. Lo más que humano nos invita a recordar que también somos seres del universo. Dos presencias de luz, inspiradas en Maturana y Varela, recorren esta dimensión.',menuTitle:'COSMO FUNGI',menuSubtitle:'Recordar que somos del universo.',explore:'EXPLORAR EL ENCUENTRO',languageVR:'IDIOMA: ',subsVR:'SUBTÍTULOS: ',hint:'Acerca la mano al elemento · Selecciona con pinza o controlador',encounter:'Este mundo ya estaba aquí.',encounter2:'Su existencia no depende de nuestra mirada.'},
@@ -341,7 +344,8 @@ function refreshDOM(){
  $('questSelectInputs').textContent=spanish?
   'Con mandos, apunta al botón y aprieta el gatillo delantero. Con seguimiento de manos, apunta al botón y junta el pulgar con el índice.':
   'With controllers, point at the button and press the front trigger. With hand tracking, aim at the button and pinch your thumb and index finger.';
- $('previewBtn').textContent=spanish?'EXPERIENCIA 360°':'360° EXPERIENCE';
+ $('previewBtn').textContent=requestedPreview==='cierre'||requestedPreview==='red'?
+  (spanish?'VER EL CIERRE':'WATCH THE FINALE'):(spanish?'EXPERIENCIA 360°':'360° EXPERIENCE');
  enterPortal.textContent=spanish?'Entrar al portal':'Enter the portal';
  enterVR.textContent=spanish?'Entrar en realidad virtual':'Enter virtual reality';
  $('previewVR').textContent=spanish?'Ver en realidad virtual':'View in virtual reality';
@@ -1480,12 +1484,21 @@ function updateForest(time,phase,elapsed,release){
 
 menuRoot=new THREE.Group();scene.add(menuRoot);
 let previewPhase='menu',previewElapsed=0,previewYaw=0,previewPitch=-.14;
+let previewMirror=false,previewMirrorAge=0;
+const previewPose={transform:{position:camera.position,orientation:camera.quaternion}};
+let previewLoadAt=null;
 const previewControls=$('previewControls');
 $('previewBtn').disabled=false;
 $('previewBtn').addEventListener('click',()=>{
  soundtrack.wake();
- previewElapsed=0;
- previewPhase=storyPhase(previewElapsed);
+ unlockPortalVoice();
+ preloadPortalVoice(portalLanguage(),true);
+ previewMirror=requestedPreview==='cierre';
+ previewMirrorAge=17.20;previewLoadAt=null;
+ mirrorPlaced=false;mirrorRoot.visible=false;
+ resetEndingWorld();
+ previewElapsed=requestedPreview==='red'?closingStart:0;
+ previewPhase=previewMirror?'mirror-preview':storyPhase(previewElapsed);
  previewYaw=0;
  previewPitch=-.14;
  landing.hidden=true;
@@ -1495,6 +1508,8 @@ $('previewBtn').addEventListener('click',()=>{
 });
 $('closePreview').addEventListener('click',()=>{
  previewPhase='menu';
+ previewMirror=false;mirrorPlaced=false;mirrorRoot.visible=false;
+ subtitlePanel.visible=false;$('previewCaption').hidden=true;stopPortalVoice();resetEndingWorld();
  previewElapsed=0;
  landing.hidden=false;
  previewControls.hidden=true;
@@ -3055,6 +3070,99 @@ const mirrorRibbons=new THREE.Mesh(figureRibbon,new THREE.ShaderMaterial({
 }));
 mirrorRibbons.frustumCulled=false;mirrorRibbons.renderOrder=4;
 mirrorRoot.add(mirrorRibbons);
+
+const mirrorClosingUniforms={imprint:{value:0},unfold:{value:0},energy:{value:0}};
+const mirrorClosingGeometry=new THREE.BufferGeometry();
+{
+ const positions=[],coordinates=[];
+ const vertex=(x,y,z,u,v,kind)=>{positions.push(x,y,z);coordinates.push(u,v,kind);};
+ // Two echo contours for the imprint, then separate branching paths for the response.
+ for(let ring=0;ring<3;ring++){
+  const r=.12+ring*.089;
+  for(let i=0;i<96;i++){
+   const point=(j,side)=>{
+    const u=j/96,a=u*Math.PI*2,rad=r*(1+.08*Math.sin(a*5+ring))+.0065*side;
+    vertex(Math.cos(a)*rad,.11+Math.sin(a)*rad*1.09,.095+ring*.009,u,side,0);
+   };
+   point(i,-1);point(i+1,-1);point(i,1);point(i+1,-1);point(i+1,1);point(i,1);
+  }
+ }
+ const n=8;
+ for(let k=0;k<n*3;k++){
+  const stem=k%n,branch=Math.floor(k/n),az=stem*2*Math.PI/n+.22,sign=branch===2?1:-1;
+  const sample=(u,side)=>{
+   const d=branch===0?u*.60:.33+u*.28;
+   const angle=az+.24*Math.sin(d*6+stem)+(branch===0?0:sign*u*.46);
+   vertex(Math.cos(angle)*d-Math.sin(angle)*.009*side,.11+Math.sin(angle)*d*.88+Math.cos(angle)*.009*side,
+    .11+u*.14,branch===0?u*.91:.45+u*.55,side,1);
+  };
+  for(let j=0;j<27;j++){
+   let u=j/27,v=(j+1)/27;
+   sample(u,-1);sample(v,-1);sample(u,1);sample(v,-1);sample(v,1);sample(u,1);
+  }
+ }
+ mirrorClosingGeometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+ mirrorClosingGeometry.setAttribute('signal',new THREE.Float32BufferAttribute(coordinates,3));
+}
+const mirrorClosingMesh=new THREE.Mesh(mirrorClosingGeometry,new THREE.ShaderMaterial({
+ uniforms:mirrorClosingUniforms,transparent:true,depthWrite:false,side:THREE.DoubleSide,
+ blending:THREE.AdditiveBlending,
+ vertexShader:`
+ attribute vec3 signal;varying vec3 v;
+ void main(){v=signal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+ `,
+ fragmentShader:`
+ uniform float imprint,unfold,energy;varying vec3 v;
+ void main(){
+  float edge=1.-smoothstep(.13,1.,abs(v.y));
+  vec3 color;
+  float alpha;
+  if(v.z<.5){color=vec3(.98,.73,.47);alpha=imprint*(.42+.58*pow(.5+.5*cos(v.x*50.),2.));}
+  else{
+   float d=v.x-unfold;
+   float head=exp(-d*d*190.);
+   float grown=1.-smoothstep(.005,.15,d);
+   color=mix(vec3(.13,.78,.67),vec3(.85,1.,.96),head);
+   alpha=energy*grown*(.57+.43*head);
+  }
+  gl_FragColor=vec4(color,edge*alpha);
+  #include <colorspace_fragment>
+ }`
+}));
+mirrorClosingMesh.renderOrder=6.25;mirrorClosingMesh.visible=false;mirrorRoot.add(mirrorClosingMesh);
+let mirrorEndingSound=0,mirrorEndingStart=null;
+function updateMirrorEnding(age){
+ if(mirrorEndingStart!==portalVoiceStart){mirrorEndingStart=portalVoiceStart;mirrorEndingSound=0;}
+ const imprint=smooth(age,18.45,19.25)*(1-smooth(age,20.45,21.22));
+ const energy=smooth(age,23.56,24.16)*(1-smooth(age,29.74,31.92));
+ const unfold=smooth(age,23.6,28.46)*1.08;
+ mirrorClosingUniforms.imprint.value=imprint;
+ mirrorClosingUniforms.unfold.value=unfold;
+ mirrorClosingUniforms.energy.value=energy;
+ mirrorClosingMesh.visible=imprint>.001||energy>.001;
+ if(age>=18&&age<32){
+  // Still the automatic pulse so the two images can be read as separate actions.
+  mirrorUniforms.renew.value=.75*smooth(age,24.10,28.88)*(1-smooth(age,30.8,32));
+  mirrorRim.material.opacity=.30+.29*imprint+.32*energy;
+  mirrorHalo.material.opacity=.18+.36*energy;
+  mirrorUniforms.wake.value*=.76+.24*Math.max(imprint,energy);
+ }
+ if(!soundtrack.enabled||soundtrack.ctx?.state!=='running')return;
+ const path=p=>p.map(([x,y,z])=>mirrorRoot.localToWorld(new THREE.Vector3(x,y,z)));
+ if(age>=19.14&&mirrorEndingSound===0){
+  mirrorEndingSound=1;
+  if(age<19.88)soundtrack.play(soundtrack.pluck,.075,.66,-1,0,path([[0,.11,.10],[.06,.13,.05]]));
+ }
+ if(age>=26.45&&mirrorEndingSound===1){
+  mirrorEndingSound=2;
+  if(age<27.12)soundtrack.play(soundtrack.breath,.083,1.07,-1,0,path([[0,.12,.16],[.32,.30,.21],[.52,.10,.28],[.69,-.33,.41]]));
+ }
+ if(age>=28.15&&mirrorEndingSound===2){
+  mirrorEndingSound=3;
+  if(age<29.05)soundtrack.play(soundtrack.myceliumChime,.13,.82,-1,0,path([[0,.17,.13],[.36,.23,.24],[-.38,-.15,.38]]));
+ }
+}
+
 const mirrorHead=new THREE.Vector3(),mirrorHand=new THREE.Vector3();
 const roomTint=new THREE.Color(),mirrorAccent=new THREE.Color();
 let roomGlow=1.2;
@@ -3081,8 +3189,8 @@ function updateMirrorLight(dt){
  roomGlow=THREE.MathUtils.lerp(roomGlow,glow,blend);
  mirrorBezel.material.emissiveIntensity=.59*roomGlow*roomContrast;
 }
-function animateMirror(viewer,frame,reference,sources,time,dt){
- if(!mixedReality||!viewer){mirrorRoot.visible=false;mirrorPlaced=false;return;}
+function animateMirror(viewer,frame,reference,sources,time,dt,preview=false){
+ if((!mixedReality&&!preview)||!viewer){mirrorRoot.visible=false;mirrorPlaced=false;return;}
  const head=viewer.transform;
  if(!mirrorPlaced){
   mirrorStartHead.set(head.position.x,head.position.y,head.position.z);
@@ -3098,10 +3206,12 @@ function animateMirror(viewer,frame,reference,sources,time,dt){
   mirrorUniforms.wake.value=0;
   mirrorBirth=time;
   portalVoiceStart=null;
+  mirrorEndingStart=null;mirrorEndingSound=0;
   mirrorPlaced=true;
   if(soundtrack.enabled&&soundtrack.ctx?.state==='running')soundtrack.chord([0,7,14,19],.076);
  }
  mirrorRoot.visible=true;
+ mirrorRim.material.opacity=.78;
  mirrorUniforms.time.value=time;
  const age=Math.max(0,time-mirrorBirth);
  const cycle=age%8.8;
@@ -4072,7 +4182,7 @@ const mirrorVoiceCuts={
 const portalVoiceTracks=new Map();
 let storyVoiceWaitUntil=0;
 let portalVoiceContext=null,portalVoiceSource=null,portalVoiceCue=-1,portalVoiceLanguage='';
-let portalVoiceStart=null,portalVoiceWaitSince=null,mirrorResolveClock=null;
+let portalVoiceStart=null,portalVoiceWaitSince=null;
 const portalLanguage=()=>lang.value==='en'?'en':'es';
 function unlockPortalVoice(){
  if(!soundtrack.enabled)return;
@@ -4200,13 +4310,21 @@ function onXRVoiceActivation(){
  unlockPortalVoice();
  preloadPortalVoice(portalLanguage());
 }
-function updateSubtitles(viewer,elapsed){
+function updateSubtitles(viewer,elapsed,inPortal=mixedReality,phase=mode,returned=hasReturned){
  const es=lang.value==='es';
- const age=mixedReality?elapsed:mode==='obsidian'?elapsed-encounterDuration:mode==='fungi'?elapsed-fungiStart:mode==='end'?elapsed-closingStart:elapsed;
- const cue=narrationCue(mixedReality,mode,elapsed,hasReturned);
+ const age=inPortal?elapsed:phase==='obsidian'?elapsed-encounterDuration:phase==='fungi'?elapsed-fungiStart:phase==='end'?elapsed-closingStart:elapsed;
+ const cue=narrationCue(inPortal,phase,elapsed,returned);
  playNarrationCue(cue,age,soundtrack.enabled);
  const authoredCue=viewer&&subs.checked&&cue;
  const phrase=authoredCue?authoredCue[es?2:3]:'';
+ const previewCaption=$('previewCaption');
+ if(!renderer.xr.isPresenting){
+  subtitlePanel.visible=false;
+  previewCaption.hidden=!phrase;
+  if(phrase&&previewCaption.textContent!==phrase)previewCaption.textContent=phrase;
+  return;
+ }
+ previewCaption.hidden=true;
  subtitlePanel.visible=Boolean(phrase);
  if(!phrase)return;
  if(phrase!==subtitlePhrase){
@@ -4667,19 +4785,20 @@ const endingAnchorQ=new THREE.Quaternion(),endingForward=new THREE.Vector3();
 const network=new THREE.Group();
 endingWorld.add(network);
 const networkUniforms={age:{value:0},veil:{value:0},accent:{value:0}};
-const networkNodes=[],networkEdges=[],networkLinks=[],networkCount=148;
+const networkNodes=[],networkEdges=[],networkLinks=[],networkCount=192;
 const networkRand=(i)=>{const x=Math.sin(i*127.1+311.7)*43758.5453;return x-Math.floor(x);};
 for(let i=0;i<networkCount;i++){
- const h=1-2*(i+.5)/networkCount,az=i*Math.PI*(3-Math.sqrt(5))+(networkRand(i+44)-.5)*.44;
- const ring=Math.sqrt(1-h*h),r=1+(networkRand(i+21)-.5)*.17;
- networkNodes.push(new THREE.Vector3(8.6*r*ring*Math.cos(az),8.8*r*h-.16,8.6*r*ring*Math.sin(az)));
+ const h=THREE.MathUtils.clamp(1-2*(i+.5)/networkCount+(networkRand(i+218)-.5)*.105,-.997,.997);
+ const az=i*Math.PI*(3-Math.sqrt(5))+(networkRand(i+44)-.5)*.51;
+ const ring=Math.sqrt(1-h*h),r=1+(networkRand(i+21)-.5)*.145;
+ networkNodes.push(new THREE.Vector3(7.1*r*ring*Math.cos(az),7.7*r*h-.24,7.1*r*ring*Math.sin(az)));
  networkLinks.push([]);
 }
 const edgeKeys=new Set();
 for(let i=0;i<networkCount;i++){
  const neighbors=networkNodes.map((p,j)=>[j,p.distanceToSquared(networkNodes[i])])
   .filter(([j])=>j!==i).sort((a,b)=>a[1]-b[1]);
- for(const [j] of neighbors.slice(0,4+(i%5===0?1:0))){
+ for(const [j] of neighbors.slice(0,4+(i%3===0?2:0))){
   const lo=Math.min(i,j),hi=Math.max(i,j),key=lo*networkCount+hi;
   if(edgeKeys.has(key))continue;
   edgeKeys.add(key);
@@ -4714,7 +4833,7 @@ const networkGeometry=new THREE.BufferGeometry();
   tangent.subVectors(last,first).normalize();normal.addVectors(first,last).normalize();
   right.crossVectors(tangent,normal).normalize();
   const start=positions.length/3;
-  const width=.029+.114*Math.pow(seed,2.5);
+  const width=.047+.126*Math.pow(seed,2.15);
   for(let i=0;i<=segments;i++){
    const u=i/segments,wave=Math.sin(Math.PI*u);
    center.lerpVectors(first,last,u)
@@ -4741,7 +4860,7 @@ const networkGeometry=new THREE.BufferGeometry();
 }
 const pulseGLSL=
  'float impulse(float d,float offset,float speed,float width){float head=(age-offset)*speed;float x=(d-head)/width;return step(offset,age)*exp(-x*x);}'+
- 'float current(vec3 d){return max(impulse(d.x,.55,3.1,1.28),max(.78*impulse(d.y,7.6,3.45,1.2),impulse(d.z,15.4,4.25,1.48)));}';
+ 'float current(vec3 d){return max(max(impulse(d.x,.55,4.,1.16),impulse(d.y,.85,3.7,1.04)),max(max(impulse(d.y,7.6,4.3,1.28),impulse(d.x,10.8,4.1,1.1)),max(impulse(d.z,15.4,4.38,1.26),impulse(d.y,20.,5.,1.22))));}';
 const networkRibbon=new THREE.Mesh(networkGeometry,new THREE.ShaderMaterial({
  uniforms:networkUniforms,side:THREE.DoubleSide,transparent:true,depthWrite:false,depthTest:true,blending:THREE.AdditiveBlending,
  vertexShader:`
@@ -4758,17 +4877,17 @@ const networkRibbon=new THREE.Mesh(networkGeometry,new THREE.ShaderMaterial({
  void main(){
   float l=cc.z,u=tex.x*l,v=(1.-tex.x)*l;
   vec3 d=min(vec3(rr.x,rr.z,cc.x)+u,vec3(rr.y,rr.w,cc.y)+v);
-  float weave=1.-smoothstep(0.,1.7,d.x-age*3.05);
+  float weave=smoothstep(.09,.89,age-min(min(d.x,d.y),d.z)*.081);
   float run=current(d);
   float inThread=1.-smoothstep(.06,.49,abs(tex.y-.5));
-  float electric=.65+.35*sin(tex.x*32.+tone*32.-age*12.);
+  float electric=.79+.21*sin(tex.x*34.+tone*33.-age*12.);
   float stripe=pow(.5+.5*cos(d.z*5.-age*6.+tone*12.),10.);
   float flicker=.69+.31*sin(age*2.1+tone*38.+tex.x*7.);
-  vec3 glass=mix(vec3(.35,.16,.62),vec3(.04,.52,.44),tone);
+  vec3 glass=mix(vec3(.33,.20,.60),vec3(.08,.45,.58),tone);
   vec3 spark=mix(vec3(.68,.48,1.),vec3(.48,1.,.91),tone);
-  float energy=run*(.55+.45*electric)+accent*(.28+.72*stripe);
+  float energy=run*(.88+.12*electric)+accent*(.33+.67*stripe);
   vec3 color=mix(glass,spark,clamp(energy*1.14,0.,1.));
-  gl_FragColor=vec4(color,veil*weave*inThread*(.24+.14*flicker+energy*.80));
+  gl_FragColor=vec4(color,veil*weave*inThread*(.28+.17*flicker+energy*.92));
   #include <colorspace_fragment>
  }`
 }));
@@ -4784,8 +4903,8 @@ const networkJunctions=new THREE.Points(networkPointsGeometry,new THREE.ShaderMa
  ${pulseGLSL}
  void main(){
   vec4 eye=modelViewMatrix*vec4(position,1.);
-  power=current(routes);open=1.-smoothstep(0.,1.7,routes.x-age*3.05);
-  gl_PointSize=clamp((28.+47.*power+39.*accent)/max(3.,-eye.z),2.,18.);
+  power=current(routes);open=smoothstep(.09,.89,age-min(min(routes.x,routes.y),routes.z)*.081);
+  gl_PointSize=clamp((29.+88.*power+44.*accent)/max(3.,-eye.z),2.,18.);
   gl_Position=projectionMatrix*eye;
  }`,
  fragmentShader:`
@@ -4797,16 +4916,52 @@ const networkJunctions=new THREE.Points(networkPointsGeometry,new THREE.ShaderMa
   #include <colorspace_fragment>
  }`
 }));networkJunctions.renderOrder=3.68;
-network.add(networkRibbon,networkJunctions);
+
+// A second, brighter layer carries only the moving head. It stays readable
+// against the luminous forest without making the whole weave opaque.
+const electricThreads=new THREE.Mesh(networkGeometry,new THREE.ShaderMaterial({
+ uniforms:networkUniforms,transparent:true,depthWrite:false,depthTest:false,side:THREE.DoubleSide,
+ blending:THREE.AdditiveBlending,
+ vertexShader:`
+ attribute vec4 routes;attribute vec3 routeC;attribute float seed;
+ varying vec2 tex;varying vec4 links;varying vec3 farLink;varying float tone;
+ void main(){
+  tex=uv;links=routes;farLink=routeC;tone=seed;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+ }`,
+ fragmentShader:`
+ uniform float age,veil,accent;
+ varying vec2 tex;varying vec4 links;varying vec3 farLink;varying float tone;
+ ${pulseGLSL}
+ void main(){
+  float u=tex.x*farLink.z,v=(1.-tex.x)*farLink.z;
+  vec3 d=min(vec3(links.x,links.z,farLink.x)+u,vec3(links.y,links.w,farLink.y)+v);
+  float wave=current(d);
+  float run=pow(wave,1.32);
+  float fizz=.67+.33*pow(.5+.5*cos(tex.x*32.-age*10.+tone*31.),6.);
+  float core=1.-smoothstep(.11,.5,abs(tex.y-.5));
+  float surge=accent*pow(.5+.5*cos(d.z*1.7-age*7.2),12.);
+  float alpha=veil*core*min(.88,run*fizz+surge*.65);
+  gl_FragColor=vec4(mix(vec3(.23,.78,.92),vec3(.87,1.,.93),run),alpha);
+  #include <colorspace_fragment>
+ }`
+}));
+electricThreads.renderOrder=3.70;
+network.add(networkRibbon,networkJunctions,electricThreads);
 let endingWorldAnchored=false,endingTone=0;
 const networkAngle=t=>-.02+Math.PI*2*smooth(t,.10,25.8);
-const networkSoundAxis=new THREE.Vector3(0,1,0);
+const networkSoundAxis=new THREE.Vector3(0,1,0),networkSoundPitch=new THREE.Vector3(1,0,0);
 function networkSoundRoute(target,trace,age,seconds){
  const route=[];
  for(let i=target;i>=0;i=trace.before[i])route.push(i);
  route.reverse();
- return route.map((i,j)=>endingWorld.localToWorld(networkNodes[i].clone().applyAxisAngle(
-  networkSoundAxis,networkAngle(age+seconds*j/Math.max(1,route.length-1)))));
+ return route.map((i,j)=>{
+  const t=age+seconds*j/Math.max(1,route.length-1);
+  const v=networkNodes[i].clone().multiplyScalar(.83+.17*smooth(t,.50,6.5))
+   .applyAxisAngle(networkSoundAxis,networkAngle(t))
+   .applyAxisAngle(networkSoundPitch,.16*Math.sin(t*.12));
+  return endingWorld.localToWorld(v);
+ });
 }
 function resetEndingWorld(){
  endingWorldAnchored=false;endingTone=0;endingWorld.visible=false;
@@ -4825,6 +4980,8 @@ function updateEndingWorld(viewer,age){
   endingWorldAnchored=true;
  }
  network.rotation.y=networkAngle(age);
+ network.rotation.x=.16*Math.sin(age*.12);
+ network.scale.setScalar(.83+.17*smooth(age,.50,6.5));
  networkUniforms.age.value=age;
  networkUniforms.veil.value=smooth(age,.2,2.0)*(1-smooth(age,25.0,closingDuration-.35));
  networkUniforms.accent.value=.86*smooth(age,21.15,22.28)*(1-smooth(age,22.45,25.55));
@@ -4854,7 +5011,7 @@ renderer.xr.addEventListener('sessionstart',()=>{
  enteringVR=false;
  landing.hidden=true;
  $('previewControls').hidden=true;
- previewPhase='menu';
+ previewPhase='menu';previewMirror=false;$('previewCaption').hidden=true;
  resetJourneyPlacement();
 });
 renderer.xr.addEventListener('sessionend',()=>{
@@ -4916,7 +5073,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.94', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.95', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -4936,8 +5093,17 @@ renderer.setAnimationLoop((now,frame)=>{
  sceneFill.intensity=1.65*roomContrast;
  key.intensity=2.05*(.55+.45*roomContrast);
  if(!isVR&&previewPhase!=='menu'&&!enteringVR){
+  if(previewMirror){
+   const ready=portalVoiceTracks.get('mirror-'+portalLanguage())?.state;
+   if(!soundtrack.enabled||ready==='ready'||ready==='failed'||time-(previewLoadAt??=time)>3)previewMirrorAge+=dt;
+   if(previewMirrorAge*1000>=portalDuration){
+    previewMirror=false;mirrorRoot.visible=false;mirrorPlaced=false;
+    stopPortalVoice();resetEndingWorld();previewElapsed=closingStart;previewPhase='end';
+   }
+  }else{
   previewElapsed=Math.min(closingStart+closingDuration,previewElapsed+dt);
   previewPhase=storyPhase(previewElapsed);
+  }
  }
  if(isVR && !mixedReality && mode!=='menu'){
   const next=storyPhase(storyTime);
@@ -4946,7 +5112,7 @@ renderer.setAnimationLoop((now,frame)=>{
  const nowPhase=isVR?mode:previewPhase;
  const networkClosing=isVR&&!mixedReality&&mode==='end';
  // Keep the speculative habitat and its existing sky through the transparent network.
- forest.visible=!mixedReality&&(!standalonePortalEnding||networkClosing);
+ forest.visible=!mixedReality&&!(!isVR&&previewMirror)&&(!standalonePortalEnding||networkClosing);
  if(!mixedReality){
   const elapsed=isVR?storyTime:previewElapsed;
   updateForest(time,nowPhase,elapsed,fungiStart);
@@ -5115,17 +5281,7 @@ renderer.setAnimationLoop((now,frame)=>{
   const portalElapsed=mixedReality&&mirrorPlaced?updatePortalVoice(time):0;
   if(mixedReality){
    updateSubtitles(viewer,portalElapsed);
-   if(mirrorPlaced&&portalElapsed>=28&&portalElapsed<32){
-    const release=.86*smooth(portalElapsed,28,29.05)*(1-smooth(portalElapsed,29.15,31.9));
-    mirrorUniforms.renew.value=Math.max(mirrorUniforms.renew.value,release);
-    if(portalElapsed<28.95&&soundtrack.enabled&&soundtrack.ctx?.state==='running'&&mirrorResolveClock!==portalVoiceStart){
-     mirrorResolveClock=portalVoiceStart;
-     const path=[[0,.18,.09],[.32,.34,.19],[.52,.11,.26],[.69,-.33,.44]].map(
-      ([x,y,z])=>mirrorRoot.localToWorld(new THREE.Vector3(x,y,z)));
-     soundtrack.play(soundtrack.myceliumChime,.11,.82,-1,0,path);
-     soundtrack.play(soundtrack.breath,.068,1.13,-1,.13,path);
-    }
-   }
+   if(mirrorPlaced)updateMirrorEnding(portalElapsed);
    mrTarget.visible=menuPlaced&&!mrSeeded;
    mrTarget.scale.setScalar(1+.12*Math.sin(time*4));
   }else updateSubtitles(viewer,storyTime);
@@ -5136,9 +5292,17 @@ renderer.setAnimationLoop((now,frame)=>{
  if(!isVR){
   bloomNotice.visible=false;bloomNoticeStamp=null;
   camera.rotation.set(previewPitch,previewYaw,0);
+  if(previewMirror){
+   animateMirror(previewPose,null,null,[],time,dt,true);
+   updateMirrorEnding(previewMirrorAge);
+   updateSubtitles(previewPose,previewMirrorAge,true,'mirror-preview',false);
+  }else if(previewPhase==='end'){
+   updateEndingWorld(previewPose,previewElapsed-closingStart);
+   updateSubtitles(previewPose,previewElapsed,false,'end',requestedPreview==='cierre');
+  }
   if(now-lastAudioPose>45){soundtrack.hear(null,camera);lastAudioPose=now;}
  }
- const audioPhase=isVR?(menuPlaced?(mixedReality?(portalOpenedAt!==null?'portal':mrSeeded?'fungi':'encounter'):mode):'threshold'):enteringVR?'threshold':previewPhase==='menu'?'landing':previewPhase;
+ const audioPhase=isVR?(menuPlaced?(mixedReality?(portalOpenedAt!==null?'portal':mrSeeded?'fungi':'encounter'):mode):'threshold'):enteringVR?'threshold':previewPhase==='menu'?'landing':previewMirror?'portal':previewPhase;
  soundtrack.update(audioPhase,isVR?storyTime:previewElapsed,organismActivity.value);
  renderer.render(scene,camera);
 });
