@@ -151,7 +151,7 @@ canvas.webgl{touch-action:none}
   </div>
   <p id="status" role="status">Cargando la escena y el acceso a VR…</p>
   <div id="about" hidden>Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La autopoiesis describe cómo un sistema vivo produce y renueva los componentes que sostienen su propia organización. Aquí la red es una metáfora de esa capacidad. Tu gesto puede adelantar un pulso; la red sigue su propio ritmo.</div>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.53</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.54</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -191,6 +191,7 @@ const closingDuration=19.5;
 let closingMenuReady=false,closingModeRequest=null;
 let roomLightProbe=null,roomLightEstimate=null,roomContrast=1;
 const roomVisual={value:0};
+const roomFilamentClock={value:0};
 function storyPhase(elapsed){
  if(elapsed<encounterDuration)return 'encounter';
  if(elapsed<encounterDuration+obsidianDuration)return 'obsidian';
@@ -922,17 +923,48 @@ for(const {base,joint,tip,crown} of forks){
  forest.add(membrane);
 }
 const veils=forest.children.filter(object=>object.userData.distance!==undefined);
-function addRoomFilaments(parent,positions,color){
- const holder={mesh:null,geometry:null,positions};
+function setRoomFilamentPath(holder,positions,flow){
+ holder.positions=positions;
+ holder.flow=flow;
+ if(!holder.geometry)return;
+ holder.geometry.setPositions(positions);
+ const endpoints=new THREE.InstancedInterleavedBuffer(new Float32Array(flow),2,1);
+ holder.geometry.setAttribute('flowStart',new THREE.InterleavedBufferAttribute(endpoints,1,0));
+ holder.geometry.setAttribute('flowEnd',new THREE.InterleavedBufferAttribute(endpoints,1,1));
+}
+function addRoomFilaments(parent,positions,flow){
+ const holder={mesh:null,geometry:null,positions,flow};
  wideLineModules.then(modules=>{
   if(!modules)return;
   const [{LineSegments2},{LineSegmentsGeometry},{LineMaterial}]=modules;
   holder.geometry=new LineSegmentsGeometry();
-  holder.geometry.setPositions(holder.positions);
-  holder.mesh=new LineSegments2(holder.geometry,new LineMaterial({
-   color,linewidth:.025,worldUnits:true,transparent:true,opacity:0,
+  setRoomFilamentPath(holder,holder.positions,holder.flow);
+  const material=new LineMaterial({
+   color:0xffffff,linewidth:.025,worldUnits:true,transparent:true,opacity:0,
    depthWrite:false,alphaToCoverage:true
-  }));
+  });
+  material.onBeforeCompile=shader=>{
+   shader.uniforms.filamentClock=roomFilamentClock;
+   shader.vertexShader=`
+    attribute float flowStart,flowEnd;
+    varying float filamentPath;
+   `+shader.vertexShader.replace('void main() {',`void main() {
+    filamentPath=position.y<.5?flowStart:flowEnd;
+   `);
+   shader.fragmentShader=`
+    uniform float filamentClock;
+    varying float filamentPath;
+   `+shader.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    float travel=fract(filamentPath*.27-filamentClock*.47);
+    float peak=exp(-pow((travel-.5)*7.,2.));
+    float drift=.5+.5*sin(filamentPath*.42);
+    vec3 base=mix(vec3(.20,.13,.47),vec3(.34,.51,.69),drift);
+    diffuseColor.rgb=mix(base,vec3(.85,.77,1.),peak*.92);
+    alpha*=.44+.56*peak;
+   `);
+  };
+  holder.mesh=new LineSegments2(holder.geometry,material);
   holder.mesh.visible=false;
   parent.add(holder.mesh);
  });
@@ -968,7 +1000,7 @@ forest.add(new THREE.LineSegments(web,new THREE.ShaderMaterial({
  }`
 })));
 
-const roomWeb=addRoomFilaments(forest,strands,0xaaf4e4);
+const roomWeb=addRoomFilaments(forest,strands,distances);
 
 // Each flock shares an orbit. Individual offsets give the group a soft,
 // bounded shape and a staggered response without CPU neighbor searches.
@@ -1084,7 +1116,11 @@ const ribbons=new THREE.Mesh(ribbonGeometry,new THREE.ShaderMaterial({
   float light=sin(u*3.14159)*margin*threads*(.028+.49*activity*knots)*afterglow;
   light*=exp(-.014*vRibbon.w*vRibbon.w);
   vec3 hue=mix(vec3(.46,.31,.87),vec3(.32,.95,.87),.5+.5*sin(u*6.+phase));
-  gl_FragColor=vec4(mix(hue,vec3(.76,1.,.94),roomVisual*.52),min(.94,light*(1.+roomVisual*1.60)+roomVisual*.12*margin*sin(u*3.14159)*afterglow*exp(-.010*vRibbon.w*vRibbon.w)));
+  float travel=fract(u-time*.36+phase*.042);
+  float glimmer=exp(-pow((travel-.5)*6.,2.));
+  vec3 astral=mix(vec3(.32,.21,.57),vec3(.84,.76,1.),glimmer);
+  float passing=margin*sin(u*3.14159)*afterglow*exp(-.010*vRibbon.w*vRibbon.w);
+  gl_FragColor=vec4(mix(hue,astral,roomVisual*.66),min(.83,light*(1.+roomVisual*.48)+roomVisual*.18*glimmer*passing));
   #include <colorspace_fragment>
  }`
 }));
@@ -1469,7 +1505,7 @@ const originalBackground=scene.background;
 const activeBloom=new THREE.Group();
 activeBloom.visible=false;
 scene.add(activeBloom);
-const bloomPoints=[];
+const bloomPoints=[],bloomFlow=[];
 for(let tendril=0;tendril<15;tendril++){
  const angle=tendril/15*Math.PI*2;
  const curve=[];
@@ -1477,14 +1513,17 @@ for(let tendril=0;tendril<15;tendril++){
   const t=step/28,az=angle+t*2.5,r=.055+t*(.31+(tendril%4)*.07);
   curve.push(new THREE.Vector3(Math.cos(az)*r,t*.45+Math.sin(t*5+angle)*t*.14,Math.sin(az)*r));
  }
- for(let j=0;j<28;j++)bloomPoints.push(...curve[j].toArray(),...curve[j+1].toArray());
+ for(let j=0;j<28;j++){
+  bloomPoints.push(...curve[j].toArray(),...curve[j+1].toArray());
+  bloomFlow.push(j/28*3.7,(j+1)/28*3.7);
+ }
 }
 const bloomGeometry=new THREE.BufferGeometry();
 bloomGeometry.setAttribute('position',new THREE.Float32BufferAttribute(bloomPoints,3));
 const bloomMaterial=new THREE.LineBasicMaterial({color:0xaafdf0,transparent:true,opacity:.9,depthWrite:false,fog:false});
 activeBloom.add(new THREE.LineSegments(bloomGeometry,bloomMaterial));
 const bloomFilaments=activeBloom.children[0];
-const roomBloom=addRoomFilaments(activeBloom,bloomPoints,0xb8fff0);
+const roomBloom=addRoomFilaments(activeBloom,bloomPoints,bloomFlow);
 const bloomForms=[],particleForms=[];
 const dustUniforms={age:{value:0},gain:{value:0},tint:{value:new THREE.Color()},mode:{value:0},roomVisual};
 function mineralPath(index,a,t,band){
@@ -1501,13 +1540,14 @@ function mineralPath(index,a,t,band){
  }
 }
 for(let mineral=0;mineral<8;mineral++){
- const lines=[],points=[],seeds=[];
+ const lines=[],points=[],seeds=[],flow=[];
  const spokes=[13,10,21,26,12,6,16,11][mineral];
  for(let j=0;j<spokes;j++){
   const a=j*Math.PI*2/spokes,band=j%4/3;
   for(let i=0;i<32;i++){
    const t=i/32;
    lines.push(...mineralPath(mineral,a,t,band),...mineralPath(mineral,a,(i+1)/32,band));
+   flow.push(t*3.7,(i+1)/32*3.7);
   }
  }
  for(let j=0;j<576;j++){
@@ -1517,6 +1557,7 @@ for(let mineral=0;mineral<8;mineral++){
  }
  const line=new THREE.BufferGeometry(),dust=new THREE.BufferGeometry();
  line.setAttribute('position',new THREE.Float32BufferAttribute(lines,3));
+ line.setAttribute('flow',new THREE.Float32BufferAttribute(flow,1));
  dust.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
  dust.setAttribute('aSeed',new THREE.Float32BufferAttribute(seeds,2));
  bloomForms.push(line);particleForms.push(dust);
@@ -1594,8 +1635,7 @@ function triggerBloom(point,kind='weave'){
  bloomMixed=mixedReality;
  bloomKind=kind;
  bloomFilaments.geometry=bloomForms[mineralIndex];
- roomBloom.positions=bloomFilaments.geometry.getAttribute('position').array;
- roomBloom.geometry?.setPositions(roomBloom.positions);
+ setRoomFilamentPath(roomBloom,bloomFilaments.geometry.getAttribute('position').array,bloomFilaments.geometry.getAttribute('flow').array);
  bloomDust.geometry=particleForms[mineralIndex];
  dustUniforms.mode.value=kind==='portal'?2:kind==='ritual'?3:kind==='preview'?0:1;
  dustUniforms.tint.value.setHex(minerals[mineralIndex].light);
@@ -1625,7 +1665,8 @@ function animateBloom(now){
  if(roomBloom.mesh){
   roomBloom.mesh.visible=roomVisual.value>.1;
   roomBloom.mesh.material.linewidth=.024+.030*roomVisual.value;
-  roomBloom.mesh.material.opacity=.78*remaining*roomVisual.value;
+  roomBloom.mesh.material.opacity=.56*remaining*roomVisual.value;
+  bloomMaterial.opacity*=1-.58*roomVisual.value;
  }
  bloomRing.scale.setScalar(1+age*.52);
  bloomRing.material.opacity=.9*(1-THREE.MathUtils.smoothstep(age,0,1.8))*remaining;
@@ -1812,12 +1853,15 @@ const mirrorRibbons=new THREE.Mesh(figureRibbon,new THREE.ShaderMaterial({
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
  }`,
  fragmentShader:`
- uniform vec3 color;uniform float wake,renew,roomVisual;varying vec2 vRibbon,vMirror;
+ uniform vec3 color;uniform float wake,renew,roomVisual,time;varying vec2 vRibbon,vMirror;
  void main(){
   float radial=length(vMirror);
   if(radial>=.77)discard;
   float glow=(1.-smoothstep(.08,1.,abs(vRibbon.x)))*sin(vRibbon.y*3.14159)*(1.-smoothstep(.728,.77,radial));
-  gl_FragColor=vec4(mix(color,vec3(.65,1.,.89),vRibbon.y),min(.96,wake*glow*(.53+roomVisual*.34)*(1.-renew*.82)));
+  float wave=exp(-pow((fract(vMirror.y*.7-time*.42)-.5)*6.,2.));
+  vec3 tint=mix(color,vec3(.65,1.,.89),vRibbon.y);
+  vec3 astral=mix(vec3(.37,.28,.60),vec3(.88,.78,1.),wave);
+  gl_FragColor=vec4(mix(tint,astral,roomVisual*.64),min(.84,wake*glow*(.53+roomVisual*(wave*.29-.10))*(1.-renew*.82)));
   #include <colorspace_fragment>
  }`
 }));
@@ -2813,7 +2857,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.53', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.54', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -2829,10 +2873,11 @@ renderer.setAnimationLoop((now,frame)=>{
  roomContrast=THREE.MathUtils.damp(roomContrast,contrast,3,dt);
  const visibility=passthrough?(.68+.32*smooth(roomContrast,1.37,2.1)):0;
  roomVisual.value=THREE.MathUtils.damp(roomVisual.value,visibility,4,dt);
+ roomFilamentClock.value=time;
  if(roomWeb.mesh){
   roomWeb.mesh.visible=passthrough&&!mixedReality;
   roomWeb.mesh.material.linewidth=.015+.022*roomVisual.value;
-  roomWeb.mesh.material.opacity=roomVisual.value*(.12+.18*pulseUniforms.activation.value);
+  roomWeb.mesh.material.opacity=roomVisual.value*(.12+.13*pulseUniforms.activation.value);
  }
  sceneFill.intensity=1.65*roomContrast;
  key.intensity=2.05*(.55+.45*roomContrast);
