@@ -219,7 +219,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.79</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.80</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -2756,6 +2756,7 @@ function addCrystalSelector(){
   menuButtons.push(marker);
  });
  addLine(mineralName(),0,.044,.215,.058,147,'#FFF9EF');
+ addLine(es?'A L Q U I M I A':'A L C H E M Y',0,.344,.205,.034,100,'#B8F8E6');
  const readout=textPanel(mineralName(),.32,.079,153,'#FFF9EF','#1A2337');
  readout.position.set(0,.281,.021);readout.renderOrder=8;menuRoot.add(readout);
  addLine(minerals[mineralIndex].process[es?0:1],0,.002,.156,.035,94,'#C1EBE1');
@@ -2909,28 +2910,55 @@ function addClosingText(lines,top,height,delay,duration,{font,color,spacing}){
   lines.forEach((line,i)=>ctx.fillText(line,512,height/2+(i-(lines.length-1)/2)*spacing,926));
  },true);
 }
-function addClosingButton(action,x,top,width,height,label,detail,start,end,ink){
- const canvas=document.createElement('canvas');
- canvas.width=512;canvas.height=148;
- const ctx=canvas.getContext('2d');
- const fill=ctx.createLinearGradient(0,0,512,148);
- fill.addColorStop(0,start);fill.addColorStop(1,end);
- ctx.beginPath();
- if(ctx.roundRect)ctx.roundRect(5,5,502,138,44);else ctx.rect(5,5,502,138);
- ctx.fillStyle=fill;ctx.fill();
- ctx.strokeStyle=start;ctx.lineWidth=3;ctx.stroke();
- ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=ink;
- ctx.font='700 45px "DM Sans", system-ui, sans-serif';
- ctx.fillText(label,256,detail?54:75,453);
- if(detail){
-  ctx.font='500 29px "DM Sans", system-ui, sans-serif';
-  ctx.fillText(detail,256,103,453);
+function addClosingButton(action,x,top,width,height,label,detail,accent){
+ const exit=action==='finishExperience',w=exit?310:512,h=exit?80:132;
+ function makeSurface(active){
+  const canvas=document.createElement('canvas');
+  canvas.width=w;canvas.height=h;
+  const ctx=canvas.getContext('2d'),pad=8;
+  ctx.lineJoin='round';ctx.lineCap='round';
+  ctx.textBaseline='middle';
+  if(!exit){
+   ctx.beginPath();ctx.moveTo(pad,25);ctx.lineTo(25,pad);ctx.lineTo(w-pad,pad);
+   ctx.lineTo(w-pad,h-25);ctx.lineTo(w-25,h-pad);ctx.lineTo(pad,h-pad);ctx.closePath();
+   ctx.fillStyle=active?'#152a32':'#0b151e';ctx.fill();
+   ctx.lineWidth=active?3:2;ctx.strokeStyle=active?accent:'#466069';ctx.stroke();
+   ctx.fillStyle=accent;ctx.fillRect(28,h-10,55,active?3:2);
+   ctx.strokeStyle=accent;ctx.lineWidth=3;
+   if(action==='restartVR'){
+    ctx.beginPath();ctx.moveTo(62,37);ctx.lineTo(84,65);ctx.lineTo(62,94);
+    ctx.lineTo(40,65);ctx.closePath();ctx.stroke();
+    ctx.beginPath();ctx.moveTo(40,65);ctx.lineTo(84,65);ctx.moveTo(62,37);ctx.lineTo(62,94);ctx.stroke();
+   }else{
+    ctx.beginPath();ctx.rect(41,43,42,44);ctx.moveTo(46,43);ctx.lineTo(59,31);
+    ctx.lineTo(95,31);ctx.lineTo(95,74);ctx.lineTo(83,87);ctx.stroke();
+   }
+   ctx.textAlign='left';ctx.fillStyle='#f6fbfa';ctx.font='600 41px "DM Sans", system-ui, sans-serif';
+   ctx.fillText(label,115,51,292);
+   ctx.fillStyle='#c6d7db';ctx.font='500 27px "DM Sans", system-ui, sans-serif';
+   ctx.fillText(detail,115,91,302);
+   ctx.strokeStyle=active?'#ffffff':accent;ctx.lineWidth=3;
+   ctx.beginPath();ctx.moveTo(440,66);ctx.lineTo(475,66);ctx.moveTo(463,54);ctx.lineTo(475,66);ctx.lineTo(463,78);ctx.stroke();
+  }else{
+   ctx.textAlign='center';ctx.fillStyle=active?'#ffffff':'#c6d7db';
+   ctx.font='500 45px "DM Sans", system-ui, sans-serif';ctx.fillText(label,w/2,37,w-32);
+   if(active){ctx.fillStyle=accent;ctx.fillRect(w*.21,h-8,w*.58,2);}
+  }
+  const texture=new THREE.CanvasTexture(canvas);
+  texture.colorSpace=THREE.SRGBColorSpace;
+  texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+  return texture;
  }
- const texture=new THREE.CanvasTexture(canvas);
- texture.colorSpace=THREE.SRGBColorSpace;
+ const idle=makeSurface(false),active=makeSurface(true);
  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(width,height*1.16/720),new THREE.MeshBasicMaterial({
-  map:texture,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,opacity:0
+  map:idle,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,opacity:0
  }));
+ // Keeping both textures on scene materials lets clearMenu dispose both on restart.
+ const lit=new THREE.Mesh(new THREE.PlaneGeometry(width,height*1.16/720),new THREE.MeshBasicMaterial({
+  map:active,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,opacity:0,visible:false
+ }));
+ lit.position.z=.002;lit.renderOrder=10;mesh.add(lit);
+ mesh.userData.closingFocus=lit.material;
  const y=.58-(top+height/2)*1.16/720;
  mesh.position.set(x,y,.012);
  mesh.visible=false;
@@ -2938,72 +2966,56 @@ function addClosingButton(action,x,top,width,height,label,detail,start,end,ink){
  mesh.userData.action=action;
  menuRoot.add(mesh);
  menuButtons.push(mesh);
- closingLayers.push({mesh,y,delay:5.1,duration:1.05,offset:.022,interactive:true});
+ closingLayers.push({mesh,y,delay:4.7,duration:1.05,offset:.02,interactive:true});
 }
 function addClosingMenu(){
  const es=lang.value==='es';
  addClosingLayer(0,720,0,1.4,ctx=>{
-  ctx.beginPath();
-  if(ctx.roundRect)ctx.roundRect(7,7,1010,706,55);else ctx.rect(7,7,1010,706);
-  const night=ctx.createLinearGradient(0,0,810,720);
-  night.addColorStop(0,'#201d3b');night.addColorStop(.52,'#191b30');night.addColorStop(1,'#111e28');
-  ctx.fillStyle=night;ctx.fill();
-  ctx.strokeStyle='rgba(217,224,240,.33)';ctx.lineWidth=2;ctx.stroke();
-  ctx.save();ctx.clip();
-  const glow=ctx.createRadialGradient(901,118,15,901,118,510);
-  glow.addColorStop(0,'rgba(156,125,206,.29)');glow.addColorStop(1,'rgba(156,125,206,0)');
-  ctx.fillStyle=glow;ctx.fillRect(0,0,1024,720);
-  const bloom=ctx.createRadialGradient(92,675,13,92,675,380);
-  bloom.addColorStop(0,'rgba(122,188,181,.17)');bloom.addColorStop(1,'rgba(122,188,181,0)');
-  ctx.fillStyle=bloom;ctx.fillRect(0,0,1024,720);
-  ctx.lineWidth=1.15;ctx.strokeStyle='rgba(193,209,234,.22)';
-  for(let i=0;i<6;i++){
-   ctx.beginPath();ctx.moveTo(-8,600+i*18);
-   ctx.bezierCurveTo(227,657+i*11,816,650-i*12,1035,705-i*8);
-   ctx.stroke();
+  ctx.save();ctx.translate(512,359);ctx.scale(1,.74);
+  const veil=ctx.createRadialGradient(0,0,145,0,0,565);
+  veil.addColorStop(0,'rgba(6,13,19,.96)');veil.addColorStop(.65,'rgba(7,16,24,.88)');
+  veil.addColorStop(.84,'rgba(7,19,26,.53)');veil.addColorStop(1,'rgba(7,19,26,0)');
+  ctx.fillStyle=veil;ctx.fillRect(-570,-570,1140,1140);ctx.restore();
+  ctx.strokeStyle='#67a69f';ctx.lineWidth=1.5;
+  for(const y of [35,287]){
+   ctx.beginPath();ctx.moveTo(405,y);ctx.lineTo(619,y);ctx.stroke();
   }
-  ctx.restore();
-  ctx.strokeStyle='rgba(225,215,250,.28)';ctx.lineWidth=1;
-  ctx.beginPath();ctx.moveTo(356,302);ctx.lineTo(668,302);ctx.stroke();
+  ctx.fillStyle='#b1f8e8';ctx.fillRect(510,33,4,4);
  });
- addClosingText(['Autopoesis'],14,133,.25,1.5,{
-  font:'120px "Instrument Serif", Georgia, serif',color:'#fff0dd',spacing:0
+ addClosingText([es?'C O S M O   F U N G I   /   E P Í L O G O':'C O S M O   F U N G I   /   E P I L O G U E'],50,46,.15,1.2,{
+  font:'600 25px "DM Sans", system-ui, sans-serif',color:'#b1f8e8',spacing:0
  });
- addClosingText(['C O S M O   F U N G I'],129,55,.9,1.25,{
-  font:'600 30px "DM Sans", system-ui, sans-serif',color:'#d8cafa',spacing:0
+ addClosingText(['Autopoesis XR'],90,118,.48,1.4,{
+  font:'500 107px "DM Sans", system-ui, sans-serif',color:'#f2f8f7',spacing:0
  });
  addClosingText(es?[
-  'Una obra inmersiva sobre una red micelial que se rehace.',
-  'Inspirada en la autopoiesis de Humberto Maturana y Francisco Varela,',
-  'la red renueva los filamentos que la sostienen.'
+  'Una red micelial que renueva los filamentos que la sostienen.',
+  'Inspirada en la autopoiesis de Humberto Maturana y Francisco Varela.'
  ]:[
-  'An immersive artwork about a mycelial network that remakes itself.',
-  'Inspired by Humberto Maturana and Francisco Varela’s autopoiesis,',
-  'the network renews the threads that sustain it.'
- ],186,103,1.65,1.3,{font:'500 28px "DM Sans", system-ui, sans-serif',color:'#eee9f0',spacing:34});
- addClosingText([es?'D I R E C C I Ó N   Y   C R E A C I Ó N':'D I R E C T I O N   A N D   C R E A T I O N'],311,33,2.85,1.1,{
-  font:'600 19px "DM Sans", system-ui, sans-serif',color:'#e7ccac',spacing:0
+  'A mycelial network that renews the threads that sustain it.',
+  'Inspired by Humberto Maturana and Francisco Varela’s autopoiesis.'
+ ],212,62,1.58,1.3,{font:'500 28px "DM Sans", system-ui, sans-serif',color:'#d4e1e1',spacing:32});
+ addClosingText([es?'Tecno creatividad':'Techno-creativity'],303,38,2.55,1.1,{
+  font:'600 27px "DM Sans", system-ui, sans-serif',color:'#b1f8e8',spacing:0
  });
- addClosingText(['Ricardo P. Tapia Fernández'],346,58,3.2,1.3,{
-  font:'53px "Instrument Serif", Georgia, serif',color:'#fff0dd',spacing:0
+ addClosingText(['Ricardo P. Tapia Fernández'],341,63,2.9,1.3,{
+  font:'600 50px "DM Sans", system-ui, sans-serif',color:'#f2f8f7',spacing:0
  });
  addClosingText(es?[
-  'Artista tecnocreativo chileno, programador de videojuegos',
-  'y fundador de Oktopus Art Studio. Desde hace más de veinte años',
-  'crea obras interactivas, performances y experiencias XR',
-  'que reúnen arte, ciencia y tecnología.'
+  'Artista tecnocreativo chileno y fundador de Oktopus Art Studio.',
+  'Lleva más de veinte años creando experiencias que reúnen',
+  'arte, ciencia y tecnología.'
  ]:[
-  'A Chilean creative technologist, game programmer,',
-  'and founder of Oktopus Art Studio. For over twenty years,',
-  'he has created interactive works, performances, and XR experiences',
-  'that bring art, science, and technology together.'
- ],405,94,3.8,1.25,{font:'500 24px "DM Sans", system-ui, sans-serif',color:'#e5e5ef',spacing:24});
- addClosingButton('restartVR',-.372,564,.67,79,es?'Volver en VR':'Restart in VR',
-  es?'Mundo virtual':'Virtual world','#ffe6c8','#efba9b','#2e2435');
- addClosingButton('restartMR',.372,564,.67,79,es?'Volver en MR':'Restart in MR',
-  es?'Con tu habitación visible':'With your room visible','#e0d9fb','#b9c4ef','#282543');
- addClosingButton('finishExperience',0,653,.25,41,es?'Salir':'Exit','','#414359','#292e43','#e8e5f5');
- closingHint=addClosingLayer(504,51,4.85,1.1,()=>{},true);
+  'Chilean creative technologist and founder of Oktopus Art Studio.',
+  'For over twenty years he has created experiences that bring',
+  'art, science, and technology together.'
+ ],412,83,3.5,1.25,{font:'500 26px "DM Sans", system-ui, sans-serif',color:'#d4e1e1',spacing:26});
+ addClosingButton('restartVR',-.395,555,.75,94,es?'Reiniciar en VR':'Restart in VR',
+  es?'Mundo virtual':'Virtual world','#a8f5df');
+ addClosingButton('restartMR',.395,555,.75,94,es?'Reiniciar en MR':'Restart in MR',
+  es?'Con tu habitación':'With your room','#c7c5ff');
+ addClosingButton('finishExperience',0,665,.25,46,es?'Salir':'Exit','','#a8f5df');
+ closingHint=addClosingLayer(497,49,4.4,1.1,()=>{},true);
  closingHintInput='';
  updateClosingHint([]);
 }
@@ -3015,10 +3027,10 @@ function updateClosingHint(sources){
  if(input===closingHintInput)return;
  closingHintInput=input;
  const {ctx,canvas,texture}=closingHint,es=lang.value==='es';
- const handText=es?'Manos · Apunta al botón y junta pulgar e índice.':
-  'Hands · Point at a button and pinch thumb and index.';
- const controllerText=es?'Mandos · Apunta al botón y aprieta el gatillo delantero.':
-  'Controllers · Point at a button and press the front trigger.';
+ const handText=es?'Manos · Apunta y junta pulgar e índice.':
+  'Hands · Point and pinch thumb and index.';
+ const controllerText=es?'Mandos · Apunta y aprieta el gatillo delantero.':
+  'Controllers · Point and press the front trigger.';
  const lines=input==='both'?[controllerText,handText]:[input==='hands'?handText:controllerText];
  ctx.clearRect(0,0,canvas.width,canvas.height);
  ctx.fillStyle='#f7f0fa';ctx.font='600 22px "DM Sans", system-ui, sans-serif';
@@ -3491,7 +3503,7 @@ function drawInstruction(key,language,input){
  ctx.font='600 84px system-ui, sans-serif';ctx.fillText(entry[2],81,151,102);
  ctx.textAlign='left';
  ctx.font='700 29px system-ui, sans-serif';
- ctx.fillText(isCrystalRitual()?'RITUAL':es?'INSTRUCCIÓN':'INSTRUCTION',151,48);
+ ctx.fillText(isCrystalRitual()?(es?'ALQUIMIA':'ALCHEMY'):(es?'INSTRUCCIÓN':'INSTRUCTION'),151,48);
  ctx.fillStyle='#FFFFFF';ctx.font='700 57px system-ui, sans-serif';
  ctx.fillText(entry[es?0:1],151,111,823);
  ctx.fillStyle='#DEFFF7';ctx.font='500 40px system-ui, sans-serif';
@@ -3635,7 +3647,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.79', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.80', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -3821,6 +3833,10 @@ renderer.setAnimationLoop((now,frame)=>{
     uniforms.clock.value=time;
     uniforms.focus.value=THREE.MathUtils.damp(uniforms.focus.value,targeted?1:0,9,dt);
     halo.material.opacity=.28+.12*Math.sin(time*2.4)+.36*uniforms.focus.value;
+   }else if(button.userData.closingFocus){
+    const focus=button.userData.closingFocus;
+    focus.opacity=THREE.MathUtils.damp(focus.opacity,targeted?button.material.opacity:0,18,dt);
+    focus.visible=focus.opacity>.01;
    }else{
     const lighting=targeted?1.28:1;
     button.material.color.setScalar(THREE.MathUtils.damp(button.material.color.r,lighting,14,dt));
