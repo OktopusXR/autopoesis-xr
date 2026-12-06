@@ -216,7 +216,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.58</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.59</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -333,6 +333,21 @@ function refreshDOM(){
 lang.addEventListener('change',refreshDOM);subs.addEventListener('change',refreshDOM);
 refreshDOM();
 const THREE=await import('three');
+const liquidGlassShader=`
+vec4 liquidGlass(vec2 p,float time){
+ float curl=sin(p.x*3.4+p.y*2.7+time*.34)*.31;
+ vec2 warped=p+vec2(curl,.22*cos(p.y*4.4-p.x*2.3-time*.31));
+ float contour=sin(warped.x*4.2+warped.y*3.9+sin(warped.y*5.8-time*.52)*1.5);
+ float band=1.-smoothstep(.03,.29,abs(contour));
+ float twin=1.-smoothstep(.03,.32,abs(contour+.24));
+ float tint=.5+.5*sin(warped.y*2.8-warped.x*2.+time*.26);
+ vec3 cool=mix(vec3(.030,.115,.158),vec3(.20,.64,.57),tint);
+ vec3 warm=mix(vec3(.24,.082,.29),vec3(.83,.21,.14),tint);
+ vec3 body=mix(cool,warm,smoothstep(-.28,.84,contour));
+ vec3 sheen=vec3(.86,.94,.91)*band*.66+vec3(.31,.12,.48)*twin*.28;
+ return vec4(body+sheen,band);
+}
+`;
 const wideLineModules=Promise.all([
  import('three/addons/lines/LineSegments2.js'),
  import('three/addons/lines/LineSegmentsGeometry.js'),
@@ -1691,7 +1706,7 @@ const interactionNodes=[[-.14,-.34,-1.48],[1.36,-.38,-1.16],[.90,-.45,1.46]].map
  forest.add(node);
  return node;
 });
-const myceliumUniforms={wave:{value:0},remaining:{value:0},resting:{value:0},roomVisual};
+const myceliumUniforms={wave:{value:0},remaining:{value:0},resting:{value:0},filmTime:roomFilamentClock,roomVisual};
 const myceliumBranches=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.ShaderMaterial({
  uniforms:myceliumUniforms,transparent:true,depthWrite:false,side:THREE.DoubleSide,
  vertexShader:`
@@ -1699,13 +1714,15 @@ const myceliumBranches=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.Shade
   void main(){path=travel;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
  `,
  fragmentShader:`
-  uniform float wave,remaining,roomVisual,resting; varying float path;
+  uniform float wave,remaining,roomVisual,resting,filmTime; varying float path;
+  ${liquidGlassShader}
   void main(){
    float passed=smoothstep(-.15,.12,wave-path);
    float head=exp(-pow((wave-path)*4.,2.));
    float echo=exp(-pow((wave-path-.68)*3.2,2.));
-   vec3 color=mix(vec3(.32,.20,.64),vec3(.71,1.,.92),clamp(head+echo*.44,0.,1.));
-   float veil=resting*(.08+roomVisual*.10)*(.82+.18*cos(path*3.));
+   vec4 film=liquidGlass(vec2(path*.54,path*.13),filmTime*.73);
+   vec3 color=mix(mix(vec3(.34,.22,.54),film.rgb,.56),vec3(.80,1.,.95),clamp(head+echo*.44,0.,1.));
+   float veil=resting*(.07+roomVisual*.10)*(.72+.28*film.a);
    gl_FragColor=vec4(color,max(veil,passed*remaining*(.12+.55*head+.19*echo+roomVisual*.10)));
    #include <colorspace_fragment>
   }
@@ -2008,6 +2025,7 @@ const mirrorFace=new THREE.Mesh(new THREE.CircleGeometry(1,96),new THREE.ShaderM
  }`,
  fragmentShader:`
  uniform float time;uniform vec3 tint;varying vec2 panel;varying vec3 viewer;
+ ${liquidGlassShader}
  void main(){
   vec3 eye=normalize(viewer);
   float edge=smoothstep(.63,1.,length(panel));
@@ -2021,7 +2039,9 @@ const mirrorFace=new THREE.Mesh(new THREE.CircleGeometry(1,96),new THREE.ShaderM
   float filigree=pow(.5+.5*sin(panel.y*37.+sin(panel.x*12.)*1.2),10.)*.035;
   vec3 base=mix(vec3(.037,.033,.085),tint,.25+.15*nacre);
   vec3 light=mix(vec3(.60,.82,.85),vec3(.93,.86,1.),nacre);
-  gl_FragColor=vec4(base+light*(silver+edge*.20+filigree),.56+edge*.25+silver*.15);
+  vec4 glass=liquidGlass(panel*.82+eye.xy*.33,time);
+  vec3 surface=mix(base,glass.rgb,.75)+light*(silver*.52+edge*.18+filigree);
+  gl_FragColor=vec4(surface,.43+edge*.27+glass.a*.14);
   #include <colorspace_fragment>
  }`
 }));
@@ -2564,15 +2584,16 @@ function addPortalInvitation(){
    }`,
   fragmentShader:`
    uniform float clock,focus;varying vec2 coords;
+   ${liquidGlassShader}
    void main(){
     float r=length(coords);
     float angle=atan(coords.y,coords.x);
     float arc=.5+.5*cos(angle*4.-clock*2.8);
     float rim=exp(-abs(r-.87)*29.);
     float sweep=exp(-abs(coords.y+coords.x*.5-sin(clock*.8)*.46)*9.);
-    vec3 glass=mix(vec3(.025,.04,.065),vec3(.12,.27,.27),.22+.65*sweep);
-    vec3 light=vec3(.31,.86,.72)*(rim*(.55+.35*arc)+sweep*.25+focus*.20);
-    gl_FragColor=vec4(glass+light,1.);
+    vec4 glass=liquidGlass(coords*(.84-focus*.06),clock);
+    vec3 light=vec3(.31,.86,.72)*(rim*(.55+.35*arc)+sweep*.12+focus*.20);
+    gl_FragColor=vec4(glass.rgb*.82+light,1.);
     #include <colorspace_fragment>
    }`
  }));
@@ -3179,7 +3200,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.58', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.59', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
