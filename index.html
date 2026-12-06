@@ -145,6 +145,24 @@ canvas.webgl{touch-action:none}
  .quest-guide-body{grid-template-columns:minmax(0,1fr);}
  #questGuide .quest-code{max-width:min(75vw,260px);}
 }
+/* Bisel de los controles 3D, adaptado a la portada y la vista plana. */
+#landing .actions button,#previewControls button{
+ min-height:44px;color:#f3edff;border:1px solid #8778bc;
+ border-radius:6px 14px 6px 14px;background:linear-gradient(152deg,#554478 0%,#252039 45%,#18152d 86%);
+ box-shadow:inset 0 2px 0 #cab8f04a,inset 0 -3px 0 #a18ac154,0 3px 0 #111424;
+}
+#landing .actions button.primary{
+ border-color:#93e1d8;background:linear-gradient(152deg,#465c77,#20383f 52%,#18252f);
+ box-shadow:inset 0 2px 0 #b6f9e753,inset 0 -3px 0 #88dbd05a,0 3px 0 #101421;
+}
+#landing .actions button:active:not(:disabled),#previewControls button:active:not(:disabled){
+ transform:translateY(2px);box-shadow:inset 0 1px 0 #cab8f04a,0 1px 0 #111424;
+}
+#about summary,#questGuide summary{
+ color:#f3edff;background:linear-gradient(156deg,#51416c,#252038 60%,#1b192c);
+ border-radius:5px 12px 5px 12px;box-shadow:inset 0 2px 0 #ad94d45c,inset 0 -2px 0 #ad94d445;
+}
+#questGuide summary{padding-inline:14px}
 </style>
 <script type="importmap">{"imports":{
 "three":"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
@@ -219,7 +237,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.85</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.86</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -1074,14 +1092,20 @@ const cosmicWeb=new THREE.Mesh(web,new THREE.ShaderMaterial({
  uniform float clock,activation,travel,growth,afterglow,roomVisual;
  varying vec4 signal;varying float range;
  void main(){
-  float drift=sin(signal.z*8.2+signal.x*.88-clock*4.8+signal.y*1.3);
-  float flow=pow(.5+.5*drift,7.);
+  // The early traveling pearl pulse, remapped onto the current thick strands.
+  // Local progress keeps the packet moving on branches at the same seed distance.
+  float phase=signal.x*.27+signal.z*.48+signal.y*.052-clock*.47;
+  float lead=(fract(phase)-.5)*7.;
+  float tail=(fract(phase+.17)-.5)*4.35;
+  float flow=exp(-lead*lead),echo=exp(-tail*tail)*.38;
   float breathing=.55+.45*sin(signal.x*.61-clock*1.15+signal.y);
   float pulse=exp(-pow((travel-signal.x)*.75,2.))*activation;
-  float tint=.5+.5*sin(signal.y*.85+signal.x*.38-clock*.25);
-  vec3 cold=mix(vec3(.19,.57,1.),vec3(.67,.26,.97),tint);
-  vec3 color=mix(cold,vec3(.76,1.,.97),clamp(.72*flow+.63*pulse,0.,1.));
-  float alpha=(.094+.045*breathing+.13*growth+.32*flow+.20*pulse)*(.52+.48*afterglow);
+  float drift=.5+.5*sin(signal.x*.42+signal.y*.26);
+  vec3 cold=mix(vec3(.20,.13,.47),vec3(.34,.51,.69),drift);
+  vec3 color=mix(cold,vec3(.65,.72,1.),echo);
+  color=mix(color,vec3(.85,.77,1.),flow*.92);
+  color=mix(color,vec3(.76,1.,.97),pulse*.72);
+  float alpha=(.105+.045*breathing+.115*growth+.32*flow+.14*echo+.20*pulse)*(.52+.48*afterglow);
   alpha*=mix(1.,.79,signal.w)*(.41+.59*sin(3.14159*signal.z))*exp(-.006*range*range);
   alpha*=1.+.25*roomVisual;
   gl_FragColor=vec4(color,clamp(alpha,0.,.86));
@@ -1557,14 +1581,15 @@ const handTranslation=new THREE.Vector3(),handRotation=new THREE.Quaternion();
 const handWhite=new THREE.Color(0xf1ffff);
 const handJointIndex=new Map(jointNames.map((name,i)=>[name,i]));
 const handLinksByIndex=handLinks.map(([a,b])=>[handJointIndex.get(a),handJointIndex.get(b)]);
-const handSegmentLengths=[
- [.027,.025,.020,.018],
- [.052,.033,.021,.016,.013],
- [.055,.036,.023,.019,.015],
- [.051,.032,.021,.017,.013],
- [.042,.026,.018,.014,.011]
+// Anatomical rest pose in metres: +X radial, +Y dorsal, -Z toward the fingertips.
+const relaxedHandJoints=[
+ [0,0,0,.011],
+ [.017,-.004,-.025,.008],[.030,-.008,-.049,.008],[.044,-.012,-.067,.006],[.050,-.014,-.080,.005],
+ [.015,.002,-.022,.008],[.031,.007,-.073,.009],[.035,.004,-.103,.007],[.037,-.002,-.123,.006],[.038,-.009,-.138,.005],
+ [.004,.004,-.025,.009],[.010,.010,-.078,.009],[.011,.008,-.113,.007],[.012,.002,-.134,.006],[.013,-.007,-.151,.005],
+ [-.009,.004,-.026,.008],[-.012,.007,-.075,.008],[-.014,.003,-.107,.007],[-.015,-.003,-.126,.006],[-.016,-.010,-.142,.005],
+ [-.022,.001,-.023,.007],[-.034,.003,-.063,.008],[-.038,-.001,-.087,.006],[-.040,-.006,-.103,.005],[-.041,-.012,-.116,.005]
 ];
-const handFingerX=[.034,.027,.008,-.013,-.033];
 function makeLivingHand(){
  const material=()=>new THREE.MeshBasicMaterial({
   color:0xbdf9e9,transparent:true,opacity:.83,depthTest:false,depthWrite:false,toneMapped:false
@@ -1578,29 +1603,25 @@ function makeLivingHand(){
   radii:new Float32Array(jointNames.length),seen:new Float64Array(jointNames.length).fill(-Infinity),valid:new Uint8Array(jointNames.length)};
 }
 const livingHands={left:makeLivingHand(),right:makeLivingHand()};
+// WebXR grip space: the dorsal normal is -X for the left hand and +X for the right.
+function controllerGripPoint(target,x,y,z,side,rotation,translation){
+ const dorsal=side==='left'?-1:1;
+ return target.set(dorsal*(y+.012),z+.056,.004-x).applyQuaternion(rotation).add(translation);
+}
 function controllerHandPose(visual,source,pose,side,now){
  const {position,orientation}=pose.transform;
  handTranslation.set(position.x,position.y,position.z);
  handRotation.set(orientation.x,orientation.y,orientation.z,orientation.w);
  const buttons=source.gamepad?.buttons;
  const readButton=i=>THREE.MathUtils.clamp(buttons?.[i]?.value??Number(buttons?.[i]?.pressed??false),0,1);
- const trigger=readButton(0),grip=readButton(1),sign=side==='right'?-1:1;
- function put(i,x,y,z,r){
-  visual.points[i].set(x*sign,y,z).applyQuaternion(handRotation).add(handTranslation);
+ const trigger=readButton(0),grip=readButton(1);
+ for(let i=0;i<relaxedHandJoints.length;i++){
+  const [x,y,z,r]=relaxedHandJoints[i];
+  const indexBend=i>=6&&i<=9?((i-6)/3)**2*trigger:0;
+  const gripBend=i>=10?(((i-10)%5)/4)**2*grip:0;
+  controllerGripPoint(visual.points[i],x,y-.016*indexBend-.009*gripBend,
+   z+.004*indexBend+.003*gripBend,side,handRotation,handTranslation);
   visual.radii[i]=r;visual.seen[i]=now;
- }
- put(0,0,-.015,.043,.011);
- let i=1;
- for(let finger=0;finger<5;finger++){
-  const curl=finger===0?.45:finger===1?.17+.82*trigger:.77+.45*grip;
-  let x=handFingerX[finger],y=.020,z=.033;
-  for(let j=0;j<handSegmentLengths[finger].length;j++){
-   const length=handSegmentLengths[finger][j];
-   const angle=j===0?0:curl*(.52+j*.40);
-   z-=Math.cos(angle)*length;y-=Math.sin(angle)*length;
-   if(finger===0){x+=j===0?.003:-.004;y-=.004;}
-   put(i++,x,y,z,j===0?.007:.005);
-  }
  }
 }
 function drawLivingHands(frame,reference,sources,now=performance.now()){
@@ -1962,8 +1983,9 @@ const myceliumBranches=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.Shade
    float echo=exp(-pow((wave-path-.68)*3.2,2.));
    vec4 film=liquidGlass(vec2(path*.54,path*.13),filmTime*.73);
    vec3 color=mix(mix(vec3(.34,.22,.54),film.rgb,.56),vec3(.80,1.,.95),clamp(head+echo*.44,0.,1.));
-   float flow=pow(.5+.5*sin(path*8.-filmTime*7.),5.);
-   color=mix(color,vec3(.70,.96,1.),flow*.70);
+   float packet=(fract(path*.29-filmTime*.47)-.5)*7.;
+   float flow=exp(-packet*packet);
+   color=mix(color,vec3(.85,.77,1.),flow*.68);
    float veil=resting*(.22+.37*flow+roomVisual*.10)*(.72+.28*film.a);
    gl_FragColor=vec4(color,max(veil,passed*remaining*(.12+.55*head+.19*echo+roomVisual*.10)));
    #include <colorspace_fragment>
@@ -2681,11 +2703,17 @@ function addLine(label,x,y,width,height,size,color='#D8D5CF'){
  menuRoot.add(line);
 }
 function addButton(action,label,x,y,width,height){
- const mesh = textPanel(label,width,height,action==='explore'?82:74,
-  '#F0E9DD',(['explore','advance','mirror','openPortal','restartVR','restartMR','finishExperience','previousMineral','nextMineral'].includes(action))?'#272F2D':null);
- mesh.position.set(x,y,.012);
+ // Keep the narration language control flat, visually secondary to navigation.
+ const mesh=action==='language'?textPanel(label,width,height,74,'#F0E9DD'):
+  makeWristLabel(label,width,height,'600 67px "DM Sans", system-ui, sans-serif','#f4edff');
+ mesh.position.set(x,y,.028);
  mesh.userData.action=action;
- mesh.renderOrder=8;
+ mesh.renderOrder=8.5;
+ if(action!=='language'){
+  const plate=spatialPrism(width,height,.036,.011,
+   action==='explore'||action==='openPortal'?0x9edfcf:0xb5a4ee,8);
+  plate.position.z=-.004;mesh.add(plate);mesh.userData.spatialFocus=plate.material;
+ }
  menuRoot.add(mesh);
  menuButtons.push(mesh);
 }
@@ -2793,7 +2821,9 @@ function addCrystalSelector(){
  process.position.set(0,-.058,.046);menuRoot.add(process);
  addWatchEnterButton(es);
 }
-const wristCenter=new THREE.Vector3(),watchViewer=new THREE.Vector3(),watchOffset=new THREE.Vector3();
+const wristCenter=new THREE.Vector3(),watchGripOrigin=new THREE.Vector3();
+const watchAcross=new THREE.Vector3(),watchDorsal=new THREE.Vector3(),watchForward=new THREE.Vector3();
+const watchReverse=new THREE.Vector3(),watchPoseRotation=new THREE.Quaternion(),watchBasis=new THREE.Matrix4();
 const wristBracelet=new THREE.Group();
 const strap=new THREE.Mesh(new THREE.CylinderGeometry(.035,.036,.036,24,1,true),
  new THREE.MeshStandardMaterial({color:0x211b35,emissive:0x2a2150,emissiveIntensity:.28,
@@ -2815,17 +2845,30 @@ function positionWristMenu(frame,reference,left,viewer){
  const pose=frame&&reference&&(wrist?frame.getJointPose(wrist,reference):left?.gripSpace&&frame.getPose(left.gripSpace,reference));
  if(!pose||!viewer)return false;
  const {position,orientation}=pose.transform;
- const eye=viewer.transform.position;
- wristCenter.set(position.x,position.y,position.z);
+ watchPoseRotation.set(orientation.x,orientation.y,orientation.z,orientation.w);
+ watchGripOrigin.set(position.x,position.y,position.z);
+ if(wrist){
+  // The tracked wrist's +Y points off the back of the hand, its -Z toward the palm.
+  wristCenter.copy(watchGripOrigin);
+  watchAcross.set(1,0,0);watchDorsal.set(0,1,0);watchForward.set(0,0,-1);
+ }else{
+  // Anchor the same wrist as the rendered controller hand, not the controller centre.
+  controllerGripPoint(wristCenter,0,0,0,'left',watchPoseRotation,watchGripOrigin);
+  watchAcross.set(0,0,-1);watchDorsal.set(-1,0,0);watchForward.set(0,-1,0);
+ }
+ watchAcross.applyQuaternion(watchPoseRotation);
+ watchDorsal.applyQuaternion(watchPoseRotation);
+ watchForward.applyQuaternion(watchPoseRotation);
+ wristCenter.addScaledVector(watchForward,-.018);
  wristBracelet.position.copy(wristCenter);
- wristBracelet.quaternion.set(orientation.x,orientation.y,orientation.z,orientation.w);
+ watchBasis.makeBasis(watchAcross,watchDorsal,watchReverse.copy(watchForward).negate());
+ wristBracelet.quaternion.setFromRotationMatrix(watchBasis);
  wristBracelet.visible=true;
- watchViewer.set(eye.x,eye.y,eye.z);
- watchOffset.subVectors(watchViewer,wristCenter);
- menuRoot.scale.setScalar(THREE.MathUtils.clamp(watchOffset.length()*.49,.23,.36));
- menuRoot.position.copy(wristCenter).addScaledVector(watchOffset.normalize(),.035);
- menuRoot.position.y+=.021;
- menuRoot.lookAt(watchViewer);
+ // A fixed-size watch rolls with the wrist, not with the viewer's gaze.
+ menuRoot.scale.setScalar(.225);
+ menuRoot.position.copy(wristCenter).addScaledVector(watchDorsal,.040);
+ watchBasis.makeBasis(watchForward,watchReverse.copy(watchAcross).negate(),watchDorsal);
+ menuRoot.quaternion.setFromRotationMatrix(watchBasis);
  menuRoot.updateMatrixWorld(true);
  return true;
 }
@@ -2915,6 +2958,9 @@ function addPortalInvitation(){
  }));
  halo.position.z=-.006;
  lens.add(halo);
+ const rim=new THREE.Mesh(new THREE.TorusGeometry(.315,.007,6,56),
+  new THREE.MeshBasicMaterial({color:0xb3a1ea,transparent:true,opacity:.71,depthWrite:false}));
+ rim.position.z=.006;rim.renderOrder=8.2;lens.add(rim);
  lens.userData.halo=halo;
  menuRoot.add(lens);
  menuButtons.push(lens);
@@ -3023,27 +3069,53 @@ function addClosingButton(action,x,top,width,height,label,detail,accent){
  mesh.rotation.x=exit?0:-.085;
  mesh.material.opacity=0;mesh.visible=false;mesh.renderOrder=9;
  mesh.userData.action=action;
- let plate;
- if(!exit){
-  plate=spatialPrism(width,h,.052,.014,accent,8.7);
-  plate.material.opacity=0;plate.position.z=-.004;
-  mesh.userData.spatialFocus=plate.material;mesh.add(plate);
- }else mesh.userData.spatialFocus=mesh.material;
+ const plate=spatialPrism(width,h,exit?.026:.052,exit?.008:.014,accent,8.7);
+ plate.material.opacity=0;plate.position.z=-.004;
+ mesh.userData.spatialFocus=plate.material;mesh.add(plate);
  menuRoot.add(mesh);
  menuButtons.push(mesh);
  closingLayers.push({mesh,y,z:depth,delay:4.7,duration:1.05,offset:.02,interactive:true,plate});
 }
+function addClosingFrame(){
+ const w=.947,h=.626,k=.094;
+ const corners=(x,y,cut)=>[[-x+cut,-y],[x-cut,-y],[x,-y+cut],[x,y-cut],
+  [x-cut,y],[-x+cut,y],[-x,y-cut],[-x,-y+cut]];
+ const trace=(path,points)=>{
+  path.moveTo(...points[0]);
+  for(let i=1;i<points.length;i++)path.lineTo(...points[i]);
+  path.closePath();return path;
+ };
+ const opening=corners(w-.020,h-.020,k-.007);
+ const section=trace(new THREE.Shape(),corners(w,h,k));
+ section.holes.push(trace(new THREE.Path(),[...opening].reverse()));
+ const bevel=new THREE.ExtrudeGeometry(section,{depth:.033,steps:1,curveSegments:1,
+  bevelEnabled:true,bevelThickness:.006,bevelSize:.006,bevelSegments:1});
+ bevel.translate(0,0,-.039);bevel.clearGroups();
+ const p=bevel.attributes.position,n=bevel.attributes.normal,colors=[];
+ const edge=new THREE.Color(0x8d76c3),aqua=new THREE.Color(0x9dded9),dark=new THREE.Color(0x27223e),tint=new THREE.Color();
+ for(let i=0;i<p.count;i++){
+  const corner=smooth(Math.abs(p.getX(i)),w-.16,w);
+  tint.copy(edge).lerp(aqua,smooth(p.getX(i),-.6,.8)*.48)
+   .lerp(dark,.29+.46*(1-Math.max(0,n.getZ(i)))+.16*(1-corner));
+  colors.push(tint.r,tint.g,tint.b);
+ }
+ bevel.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+ const frame=new THREE.Mesh(bevel,new THREE.MeshBasicMaterial({
+  transparent:true,vertexColors:true,toneMapped:false,depthTest:false,depthWrite:false,opacity:0
+ }));
+ const pane=new THREE.Mesh(new THREE.ShapeGeometry(trace(new THREE.Shape(),opening)),new THREE.MeshBasicMaterial({
+  color:0x111025,transparent:true,toneMapped:false,depthTest:false,depthWrite:false,opacity:0
+ }));
+ const y=.018,z=-.023;
+ pane.position.set(0,y,z-.009);frame.position.set(0,y,z);
+ pane.renderOrder=7;frame.renderOrder=7.2;
+ menuRoot.add(pane,frame);
+ closingLayers.push({mesh:pane,y,z:z-.009,delay:.05,duration:1.4,offset:.031,maxOpacity:.56},
+  {mesh:frame,y,z,delay:.12,duration:1.4,offset:.031,maxOpacity:.81});
+}
 function addClosingMenu(){
  const es=lang.value==='es';
- // Feathered local contrast, with no visible board or frame in the room.
- const shadow=addClosingLayer(15,630,0,1.35,ctx=>{
-  ctx.save();ctx.translate(512,315);ctx.scale(1,.62);
-  const haze=ctx.createRadialGradient(0,0,10,0,0,505);
-  haze.addColorStop(0,'rgba(5,4,20,.77)');haze.addColorStop(.55,'rgba(5,4,20,.60)');
-  haze.addColorStop(.83,'rgba(5,4,20,.23)');haze.addColorStop(1,'rgba(5,4,20,0)');
-  ctx.fillStyle=haze;ctx.fillRect(-512,-520,1024,1040);ctx.restore();
- },-.021);
- shadow.mesh.renderOrder=7;shadow.mesh.scale.set(1.31,1.12,1);
+ addClosingFrame();
  addClosingText(['C O S M O   F U N G I'],24,46,.15,1.2,{
   font:'600 25px "DM Sans", system-ui, sans-serif',color:'#b1f8e8',spacing:0,depth:-.035
  });
@@ -3100,9 +3172,9 @@ function updateClosingHint(sources){
 function animateClosingMenu(now,sources){
  updateClosingHint(sources);
  const age=(now-closingMenuAt)/1000;
- for(const {mesh,y,z,delay,duration,offset,interactive,plate} of closingLayers){
+ for(const {mesh,y,z,delay,duration,offset,interactive,plate,maxOpacity=1} of closingLayers){
   const visibility=smooth(age,delay,delay+duration);
-  mesh.material.opacity=visibility;
+  mesh.material.opacity=visibility*maxOpacity;
   mesh.position.y=y-(1-visibility)*offset;
   mesh.position.z=z-(1-visibility)*.072;
   if(plate)plate.material.opacity=visibility;
@@ -3462,12 +3534,10 @@ function onXRVoiceActivation(){
 function updateSubtitles(viewer,elapsed){
  const es=lang.value==='es';
  const age=mixedReality?elapsed:mode==='obsidian'?elapsed-encounterDuration:mode==='fungi'?elapsed-fungiStart:mode==='end'?elapsed-closingStart:elapsed;
- const feedbackAge=firstWeaveAt===null?Infinity:(performance.now()-firstWeaveAt)/1000;
  const cue=narrationCue(mixedReality,mode,elapsed,hasReturned);
  playNarrationCue(cue,age,soundtrack.enabled);
  const authoredCue=viewer&&subs.checked&&cue;
- const feedback=!mixedReality&&viewer&&subs.checked&&!authoredCue&&mode==='fungi'&&feedbackAge>=0&&feedbackAge<6;
- const phrase=feedback?(es?'Tu gesto cambió este brote. Otros se tejen y se renuevan solos.':'Your gesture changed this bloom. Others weave and renew themselves.'):authoredCue?authoredCue[es?2:3]:'';
+ const phrase=authoredCue?authoredCue[es?2:3]:'';
  subtitlePanel.visible=Boolean(phrase);
  if(!phrase)return;
  if(phrase!==subtitlePhrase){
@@ -3481,8 +3551,51 @@ function updateSubtitles(viewer,elapsed){
  subtitlePosition.set(0,-.98,-1.83).applyQuaternion(subtitleOrientation);
  subtitlePanel.position.set(position.x,position.y,position.z).add(subtitlePosition);
  subtitlePanel.quaternion.copy(subtitleOrientation);
- subtitlePanel.material.opacity=feedback?Math.min(1,(6-feedbackAge)/.28):
-  THREE.MathUtils.clamp(Math.min((age-authoredCue[0])/.22,(authoredCue[1]-age)/.28),0,1);
+ subtitlePanel.material.opacity=THREE.MathUtils.clamp(
+  Math.min((age-authoredCue[0])/.22,(authoredCue[1]-age)/.28),0,1);
+}
+// Interaction feedback is an in-world card, never a narration subtitle.
+const bloomNotice=new THREE.Group(),bloomNoticeOrigin=new THREE.Vector3(),bloomNoticeLift=new THREE.Vector3();
+const bloomCard=spatialPrism(.77,.228,.044,.014,0xb993fb,9.05);
+const bloomLabel=makeWristLabel('',.71,.204,'600 54px "DM Sans", system-ui, sans-serif','#f6edff');
+bloomLabel.renderOrder=9.2;bloomLabel.position.z=.006;
+const bloomSpark=new THREE.Mesh(new THREE.SphereGeometry(.009,7,4),new THREE.MeshBasicMaterial({
+ color:0xc7fff3,transparent:true,depthTest:false,depthWrite:false,toneMapped:false
+}));
+bloomSpark.renderOrder=9.3;bloomSpark.position.z=.009;
+bloomNotice.add(bloomCard,bloomLabel,bloomSpark);scene.add(bloomNotice);bloomNotice.visible=false;
+let bloomNoticeStamp=null,bloomNoticeLanguage='';
+function updateBloomNotice(viewer,now){
+ const age=firstWeaveAt===null?Infinity:(now-firstWeaveAt)/1000;
+ if(!viewer||mixedReality||mode!=='fungi'||portalOffered||age<0||age>=5.8){
+  bloomNotice.visible=false;bloomNoticeStamp=null;return;
+ }
+ const {position,orientation}=viewer.transform;
+ if(bloomNoticeStamp!==firstWeaveAt){
+  bloomNoticeStamp=firstWeaveAt;
+  bloomNotice.quaternion.set(orientation.x,orientation.y,orientation.z,orientation.w);
+  bloomNoticeOrigin.set(.45,.29,-1.77).applyQuaternion(bloomNotice.quaternion);
+  bloomNoticeOrigin.add(bloomNoticeLift.set(position.x,position.y,position.z));
+ }
+ if(bloomNoticeLanguage!==lang.value){
+  bloomNoticeLanguage=lang.value;
+  const es=lang.value==='es',map=bloomLabel.material.map,canvas=map.image,ctx=canvas.getContext('2d');
+  ctx.clearRect(0,0,640,150);ctx.textAlign='left';ctx.textBaseline='middle';
+  ctx.font='700 24px "DM Sans", system-ui, sans-serif';ctx.fillStyle='#bff6e8';
+  ctx.fillText(es?'◇  RESPUESTA DE LA RED':'◇  NETWORK RESPONSE',29,28,555);
+  ctx.fillStyle='#f3edf9';ctx.font='600 34px "DM Sans", system-ui, sans-serif';
+  ctx.fillText(es?'Tu gesto cambió este brote.':'Your gesture changed this bloom.',29,71,577);
+  ctx.fillStyle='#ded7ec';ctx.font='500 28px "DM Sans", system-ui, sans-serif';
+  ctx.fillText(es?'Otros se tejen y se renuevan solos.':'Others weave and renew themselves.',29,110,577);
+  map.needsUpdate=true;
+ }
+ const visible=smooth(age,0,.38)*(1-smooth(age,4.8,5.8));
+ bloomNotice.visible=visible>.001;
+ bloomNoticeLift.set(0,.061*visible-.039,0).applyQuaternion(bloomNotice.quaternion);
+ bloomNotice.position.copy(bloomNoticeOrigin).add(bloomNoticeLift);
+ bloomCard.material.opacity=.93*visible;bloomLabel.material.opacity=visible;
+ bloomSpark.material.opacity=visible*(.31+.69*(1-smooth(age,.3,1.55)));
+ bloomSpark.position.set(-.34+.68*((age*.69)%1),-.093,.011);
 }
 // Guidance has its own sign, spatial lane and cue sound. The authored caption
 // timeline and the subtitle toggle affect narration independently.
@@ -3711,7 +3824,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.85', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.86', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -3916,9 +4029,11 @@ renderer.setAnimationLoop((now,frame)=>{
    mrTarget.scale.setScalar(1+.12*Math.sin(time*4));
   }else updateSubtitles(viewer,storyTime);
   updateInstruction(viewer,now,storyTime,sources);
+  updateBloomNotice(viewer,performance.now());
   if(viewer&&now-lastAudioPose>45){soundtrack.hear(viewer,camera);lastAudioPose=now;}
  }
  if(!isVR){
+  bloomNotice.visible=false;bloomNoticeStamp=null;
   camera.rotation.set(previewPitch,previewYaw,0);
   if(now-lastAudioPose>45){soundtrack.hear(null,camera);lastAudioPose=now;}
  }
