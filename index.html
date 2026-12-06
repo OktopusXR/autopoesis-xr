@@ -151,7 +151,7 @@ canvas.webgl{touch-action:none}
   </div>
   <p id="status" role="status">Cargando la escena y el acceso a VR…</p>
   <div id="about" hidden>Una experiencia inmersiva de naturaleza especulativa, inspirada en la autopoiesis de Humberto Maturana y Francisco Varela. La autopoiesis describe cómo un sistema vivo produce y renueva los componentes que sostienen su propia organización. Aquí la red es una metáfora de esa capacidad. Tu gesto puede adelantar un pulso; la red sigue su propio ritmo.</div>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.52</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.53</span></p>
  </div>
 </main>
 <nav id="previewControls" aria-labelledby="previewTitle" hidden>
@@ -190,6 +190,7 @@ const portalGateTime=closingStart-2.8;
 const closingDuration=19.5;
 let closingMenuReady=false,closingModeRequest=null;
 let roomLightProbe=null,roomLightEstimate=null,roomContrast=1;
+const roomVisual={value:0};
 function storyPhase(elapsed){
  if(elapsed<encounterDuration)return 'encounter';
  if(elapsed<encounterDuration+obsidianDuration)return 'obsidian';
@@ -254,6 +255,11 @@ $('aboutBtn').addEventListener('click',()=>{$('about').hidden=!$('about').hidden
 lang.addEventListener('change',refreshDOM);subs.addEventListener('change',refreshDOM);
 refreshDOM();
 const THREE=await import('three');
+const wideLineModules=Promise.all([
+ import('three/addons/lines/LineSegments2.js'),
+ import('three/addons/lines/LineSegmentsGeometry.js'),
+ import('three/addons/lines/LineMaterial.js')
+]).catch(error=>{console.warn('[Cosmo Fungi] Filamentos:',error);return null;});
 class CosmoSound {
  constructor(){
   this.enabled=true;
@@ -916,6 +922,22 @@ for(const {base,joint,tip,crown} of forks){
  forest.add(membrane);
 }
 const veils=forest.children.filter(object=>object.userData.distance!==undefined);
+function addRoomFilaments(parent,positions,color){
+ const holder={mesh:null,geometry:null,positions};
+ wideLineModules.then(modules=>{
+  if(!modules)return;
+  const [{LineSegments2},{LineSegmentsGeometry},{LineMaterial}]=modules;
+  holder.geometry=new LineSegmentsGeometry();
+  holder.geometry.setPositions(holder.positions);
+  holder.mesh=new LineSegments2(holder.geometry,new LineMaterial({
+   color,linewidth:.025,worldUnits:true,transparent:true,opacity:0,
+   depthWrite:false,alphaToCoverage:true
+  }));
+  holder.mesh.visible=false;
+  parent.add(holder.mesh);
+ });
+ return holder;
+}
 const web=new THREE.BufferGeometry();
 web.setAttribute('position',new THREE.Float32BufferAttribute(strands,3));
 web.setAttribute('distanceFromSeed',new THREE.Float32BufferAttribute(distances,1));
@@ -946,6 +968,8 @@ forest.add(new THREE.LineSegments(web,new THREE.ShaderMaterial({
  }`
 })));
 
+const roomWeb=addRoomFilaments(forest,strands,0xaaf4e4);
+
 // Each flock shares an orbit. Individual offsets give the group a soft,
 // bounded shape and a staggered response without CPU neighbor searches.
 const flockCenters=[],flockOffsets=[],flockSeeds=[];
@@ -964,11 +988,11 @@ const flockGeometry=new THREE.BufferGeometry();
 flockGeometry.setAttribute('position',new THREE.Float32BufferAttribute(flockCenters,3));
 flockGeometry.setAttribute('aOffset',new THREE.Float32BufferAttribute(flockOffsets,3));
 flockGeometry.setAttribute('aSeeds',new THREE.Float32BufferAttribute(flockSeeds,2));
-const lifeUniforms={time:organismTime,activity:organismActivity,afterglow:pulseUniforms.afterglow};
+const lifeUniforms={time:organismTime,activity:organismActivity,afterglow:pulseUniforms.afterglow,roomVisual};
 const flocks=new THREE.Points(flockGeometry,new THREE.ShaderMaterial({
  uniforms:lifeUniforms,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
  vertexShader:`
- uniform float time,activity;
+ uniform float time,activity,roomVisual;
  attribute vec3 aOffset;
  attribute vec2 aSeeds;
  varying vec3 vState;
@@ -983,17 +1007,17 @@ const flocks=new THREE.Points(flockGeometry,new THREE.ShaderMaterial({
   vec4 view=modelViewMatrix*vec4(position+orbit+offset+drift,1.);
   vState=vec3(aSeeds.y,length(view.xyz),aSeeds.x);
   gl_Position=projectionMatrix*view;
-  gl_PointSize=clamp((9.+activity*6.)/max(1.25,-view.z),1.,5.);
+  gl_PointSize=clamp((9.+activity*6.)*(1.+roomVisual*.80)/max(1.25,-view.z),1.+roomVisual*1.7,5.+roomVisual*5.);
  }`,
  fragmentShader:`
- uniform float time,activity,afterglow;
+ uniform float time,activity,afterglow,roomVisual;
  varying vec3 vState;
  void main(){
   float edge=1.-smoothstep(.12,.48,length(gl_PointCoord-.5));
   float blink=.44+.56*pow(.5+.5*sin(time*1.28+vState.x),3.);
   float light=(.10+.56*activity)*afterglow*blink*exp(-.012*vState.y*vState.y);
   vec3 hue=mix(vec3(.66,.41,.93),vec3(.51,.93,.89),.5+.5*sin(vState.z));
-  gl_FragColor=vec4(hue,edge*light);
+  gl_FragColor=vec4(mix(hue,vec3(.77,1.,.94),roomVisual*.54),min(.96,edge*(light*(1.+roomVisual*1.45)+roomVisual*.12*afterglow)));
   #include <colorspace_fragment>
  }`
 }));
@@ -1036,7 +1060,7 @@ const ribbons=new THREE.Mesh(ribbonGeometry,new THREE.ShaderMaterial({
  uniforms:lifeUniforms,side:THREE.DoubleSide,transparent:true,depthWrite:false,
  blending:THREE.AdditiveBlending,forceSinglePass:true,
  vertexShader:`
- uniform float time,activity;
+ uniform float time,activity,roomVisual;
  attribute vec3 aSide,aRibbon;
  varying vec4 vRibbon;
  void main(){
@@ -1044,13 +1068,13 @@ const ribbons=new THREE.Mesh(ribbonGeometry,new THREE.ShaderMaterial({
   float envelope=sin(u*3.14159);
   float flow=sin(u*11.-time*1.18+aRibbon.y);
   vec3 sway=vec3(.26*flow,.18*sin(u*8.-time*.82+aRibbon.y),.16*cos(u*9.-time*.93+aRibbon.y));
-  vec3 point=position+envelope*(aSide*(.35+.65*activity+.20*flow)+sway*(.3+.7*activity));
+  vec3 point=position+envelope*(aSide*(.35+.65*activity+.20*flow)*(1.+roomVisual*1.10)+sway*(.3+.7*activity));
   vec4 view=modelViewMatrix*vec4(point,1.);
   vRibbon=vec4(aRibbon,length(view.xyz));
   gl_Position=projectionMatrix*view;
  }`,
  fragmentShader:`
- uniform float time,activity,afterglow;
+ uniform float time,activity,afterglow,roomVisual;
  varying vec4 vRibbon;
  void main(){
   float u=vRibbon.x,phase=vRibbon.y,side=vRibbon.z;
@@ -1060,7 +1084,7 @@ const ribbons=new THREE.Mesh(ribbonGeometry,new THREE.ShaderMaterial({
   float light=sin(u*3.14159)*margin*threads*(.028+.49*activity*knots)*afterglow;
   light*=exp(-.014*vRibbon.w*vRibbon.w);
   vec3 hue=mix(vec3(.46,.31,.87),vec3(.32,.95,.87),.5+.5*sin(u*6.+phase));
-  gl_FragColor=vec4(hue,light);
+  gl_FragColor=vec4(mix(hue,vec3(.76,1.,.94),roomVisual*.52),min(.94,light*(1.+roomVisual*1.60)+roomVisual*.12*margin*sin(u*3.14159)*afterglow*exp(-.010*vRibbon.w*vRibbon.w)));
   #include <colorspace_fragment>
  }`
 }));
@@ -1277,7 +1301,7 @@ function updateForest(time,phase,elapsed,release){
  const isGrowing=phase==='fungi'||phase==='end';
  for(const [i,orbit] of orbits.entries()){
   orbit.rotation.y=.04*Math.sin(time*.20+i)+i*.013;
-  orbit.material.opacity=(isGrowing?.25:.11)*(.67+.33*Math.sin(time*.56+i));
+  orbit.material.opacity=(isGrowing?.25:.11)*(.67+.33*Math.sin(time*.56+i))*(1.+roomVisual.value*.85);
  }
  const obsidianAmount=phase==='obsidian'?smooth(elapsed,encounterDuration,encounterDuration+1):Number(isGrowing);
  const decay=phase==='end'?1-.68*smooth(activeAge,fungiDuration,fungiDuration+12):1;
@@ -1460,8 +1484,9 @@ bloomGeometry.setAttribute('position',new THREE.Float32BufferAttribute(bloomPoin
 const bloomMaterial=new THREE.LineBasicMaterial({color:0xaafdf0,transparent:true,opacity:.9,depthWrite:false,fog:false});
 activeBloom.add(new THREE.LineSegments(bloomGeometry,bloomMaterial));
 const bloomFilaments=activeBloom.children[0];
+const roomBloom=addRoomFilaments(activeBloom,bloomPoints,0xb8fff0);
 const bloomForms=[],particleForms=[];
-const dustUniforms={age:{value:0},gain:{value:0},tint:{value:new THREE.Color()},mode:{value:0}};
+const dustUniforms={age:{value:0},gain:{value:0},tint:{value:new THREE.Color()},mode:{value:0},roomVisual};
 function mineralPath(index,a,t,band){
  const r=.07+t*(.29+band*.10);
  switch(index){
@@ -1499,7 +1524,7 @@ for(let mineral=0;mineral<8;mineral++){
 const bloomDust=new THREE.Points(particleForms[0],new THREE.ShaderMaterial({
  uniforms:dustUniforms,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
  vertexShader:`
- attribute vec2 aSeed;uniform float age,mode;varying vec2 vSeed;
+ attribute vec2 aSeed;uniform float age,mode,roomVisual;varying vec2 vSeed;
  void main(){
   float wave=sin(age*2.6-aSeed.y*8.);
   float curl=age*(mode==2.?1.4:mode==3.?2.3:.66)+aSeed.x*6.283;
@@ -1507,14 +1532,14 @@ const bloomDust=new THREE.Points(particleForms[0],new THREE.ShaderMaterial({
   vec4 view=modelViewMatrix*vec4(position+deviation,1.);
   vSeed=aSeed;
   gl_Position=projectionMatrix*view;
-  gl_PointSize=clamp((4.+3.*aSeed.x)/max(1.1,-view.z),1.,4.8);
+  gl_PointSize=clamp((4.+3.*aSeed.x)*(1.+roomVisual*.9)/max(1.1,-view.z),1.+roomVisual*1.8,4.8+roomVisual*4.7);
  }`,
  fragmentShader:`
- uniform float age,gain;uniform vec3 tint;varying vec2 vSeed;
+ uniform float age,gain,roomVisual;uniform vec3 tint;varying vec2 vSeed;
  void main(){
   float profile=1.-smoothstep(.11,.49,length(gl_PointCoord-.5));
   float flicker=.45+.55*cos(vSeed.x*27.+age*3.-vSeed.y*7.);
-  gl_FragColor=vec4(mix(tint,vec3(.94,.98,1.),vSeed.x*.62),profile*flicker*gain);
+  gl_FragColor=vec4(mix(tint,vec3(.94,.98,1.),min(1.,vSeed.x*.62+roomVisual*.52)),min(.96,profile*(flicker+roomVisual*.24)*gain*(1.+roomVisual*.72)));
   #include <colorspace_fragment>
  }`
 }));
@@ -1569,6 +1594,8 @@ function triggerBloom(point,kind='weave'){
  bloomMixed=mixedReality;
  bloomKind=kind;
  bloomFilaments.geometry=bloomForms[mineralIndex];
+ roomBloom.positions=bloomFilaments.geometry.getAttribute('position').array;
+ roomBloom.geometry?.setPositions(roomBloom.positions);
  bloomDust.geometry=particleForms[mineralIndex];
  dustUniforms.mode.value=kind==='portal'?2:kind==='ritual'?3:kind==='preview'?0:1;
  dustUniforms.tint.value.setHex(minerals[mineralIndex].light);
@@ -1595,6 +1622,11 @@ function animateBloom(now){
  if(bloomKind==='ritual')activeBloom.scale.y*=1.32;
  bloomRing.rotation.x=bloomKind==='ritual'?-.62:-Math.PI/2;
  bloomMaterial.opacity=(.89+.11*Math.cos(age*3))*remaining;
+ if(roomBloom.mesh){
+  roomBloom.mesh.visible=roomVisual.value>.1;
+  roomBloom.mesh.material.linewidth=.024+.030*roomVisual.value;
+  roomBloom.mesh.material.opacity=.78*remaining*roomVisual.value;
+ }
  bloomRing.scale.setScalar(1+age*.52);
  bloomRing.material.opacity=.9*(1-THREE.MathUtils.smoothstep(age,0,1.8))*remaining;
 }
@@ -1671,7 +1703,7 @@ const mirrorJoints=[
  new THREE.Vector3(.15,-.67,.027),new THREE.Vector3(-.23,.20,.04),new THREE.Vector3(.23,.20,.04),
  ...Array.from({length:6},()=>new THREE.Vector3())
 ];
-const mirrorUniforms={joints:{value:mirrorJoints},time:{value:0},wake:{value:0},renew:{value:0},color:{value:new THREE.Color(0xd6baff)}};
+const mirrorUniforms={roomVisual,joints:{value:mirrorJoints},time:{value:0},wake:{value:0},renew:{value:0},color:{value:new THREE.Color(0xd6baff)}};
 const figureParts=[[0,0],[0,1],[1,2],[1,7],[1,8],[7,3],[8,4],[3,9],[3,10],[3,11],[4,12],[4,13],[4,14]];
 const figureShape=`
 uniform vec3 joints[15];uniform float time,wake,renew;
@@ -1710,6 +1742,7 @@ figureCloud.setAttribute('aBody',new THREE.Float32BufferAttribute(cloudAttribute
 const mirrorFlock=new THREE.Points(figureCloud,new THREE.ShaderMaterial({
  uniforms:mirrorUniforms,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,
  vertexShader:`
+ uniform float roomVisual;
  attribute vec4 aBody;varying float vBeat;varying vec2 vMirror;
  ${figureShape}
  void main(){
@@ -1724,15 +1757,15 @@ const mirrorFlock=new THREE.Points(figureCloud,new THREE.ShaderMaterial({
   vMirror=p.xy;
   vec4 view=modelViewMatrix*vec4(p,1.);
   gl_Position=projectionMatrix*view;
-  gl_PointSize=clamp(7./max(1.,-view.z),1.,4.5);
+  gl_PointSize=clamp((7.+roomVisual*6.)/max(1.,-view.z),1.+roomVisual*1.8,4.5+roomVisual*4.);
  }`,
  fragmentShader:`
- uniform vec3 color;uniform float wake;varying float vBeat;varying vec2 vMirror;
+ uniform vec3 color;uniform float wake,roomVisual;varying float vBeat;varying vec2 vMirror;
  void main(){
   float radial=length(vMirror);
   if(radial>=.741)discard;
   float soft=1.-smoothstep(.10,.49,length(gl_PointCoord-.5));
-  gl_FragColor=vec4(mix(color,vec3(.85,1.,.97),vBeat),wake*soft*(.27+.72*vBeat)*(1.-smoothstep(.704,.741,radial)));
+  gl_FragColor=vec4(mix(color,vec3(.85,1.,.97),vBeat),min(.98,wake*soft*(.27+.72*vBeat+roomVisual*.42))*(1.-smoothstep(.704,.741,radial)));
   #include <colorspace_fragment>
  }`
 }));
@@ -1765,6 +1798,7 @@ const mirrorRibbons=new THREE.Mesh(figureRibbon,new THREE.ShaderMaterial({
  uniforms:mirrorUniforms,transparent:true,side:THREE.DoubleSide,forceSinglePass:true,
  blending:THREE.AdditiveBlending,depthWrite:false,
  vertexShader:`
+ uniform float roomVisual;
  attribute vec4 aBody;attribute float aSide;varying vec2 vRibbon,vMirror;
  ${figureShape}
  void main(){
@@ -1772,18 +1806,18 @@ const mirrorRibbons=new THREE.Mesh(figureRibbon,new THREE.ShaderMaterial({
   vec3 p=figurePoint(data);
   vec3 span=joints[int(data.y)]-joints[int(data.x)];
   vec2 normal=normalize(vec2(-span.y,span.x)+vec2(.0001));
-  p.xy+=normal*aSide*(.006+.019*sin(data.z*3.14159));
+  p.xy+=normal*aSide*(.006+.019*sin(data.z*3.14159))*(1.+roomVisual*.95);
   vRibbon=vec2(aSide,data.z);
   vMirror=p.xy;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
  }`,
  fragmentShader:`
- uniform vec3 color;uniform float wake,renew;varying vec2 vRibbon,vMirror;
+ uniform vec3 color;uniform float wake,renew,roomVisual;varying vec2 vRibbon,vMirror;
  void main(){
   float radial=length(vMirror);
   if(radial>=.77)discard;
   float glow=(1.-smoothstep(.08,1.,abs(vRibbon.x)))*sin(vRibbon.y*3.14159)*(1.-smoothstep(.728,.77,radial));
-  gl_FragColor=vec4(mix(color,vec3(.65,1.,.89),vRibbon.y),wake*glow*.53*(1.-renew*.82));
+  gl_FragColor=vec4(mix(color,vec3(.65,1.,.89),vRibbon.y),min(.96,wake*glow*(.53+roomVisual*.34)*(1.-renew*.82)));
   #include <colorspace_fragment>
  }`
 }));
@@ -2740,6 +2774,7 @@ renderer.xr.addEventListener('sessionend',()=>{
  roomLightProbe=null;
  roomLightEstimate=null;
  roomContrast=1;
+ roomVisual.value=0;
  forest.position.set(0,0,0);forest.rotation.set(0,0,0);
  scene.background=originalBackground;forest.visible=true;mixedReality=false;mrTarget.visible=false;
  mirrorRoot.visible=false;mirrorPlaced=false;
@@ -2778,7 +2813,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.52', samples:ordered.length,
+    revision:'autopoesis-dimension-r18.53', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
@@ -2792,6 +2827,13 @@ renderer.setAnimationLoop((now,frame)=>{
  const estimatedLight=ambient&&direct?Math.max(0,ambient[0],ambient[1],ambient[2])+.25*Math.max(0,direct.x,direct.y,direct.z):null;
  const contrast=passthrough?(estimatedLight===null?1.72:1.45+.65*smooth(estimatedLight,.12,1.55)):1;
  roomContrast=THREE.MathUtils.damp(roomContrast,contrast,3,dt);
+ const visibility=passthrough?(.68+.32*smooth(roomContrast,1.37,2.1)):0;
+ roomVisual.value=THREE.MathUtils.damp(roomVisual.value,visibility,4,dt);
+ if(roomWeb.mesh){
+  roomWeb.mesh.visible=passthrough&&!mixedReality;
+  roomWeb.mesh.material.linewidth=.015+.022*roomVisual.value;
+  roomWeb.mesh.material.opacity=roomVisual.value*(.12+.18*pulseUniforms.activation.value);
+ }
  sceneFill.intensity=1.65*roomContrast;
  key.intensity=2.05*(.55+.45*roomContrast);
  if(!isVR&&previewPhase!=='menu'&&!enteringVR){
