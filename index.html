@@ -240,7 +240,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r19.01</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r19.02</span></p>
  </div>
 </main>
 <p id="previewCaption" hidden></p>
@@ -867,34 +867,59 @@ for(let i=1;i<stones.count;i++){
  stone(i,Math.cos(angle)*r,Math.sin(angle)*r,between(.16,i<26?.88:.61));
 }
 
-// Bowed, fluted segments read as skeletal tissue. Endpoints remain attached
-// to the pulse graph, including the filaments that climb the structures.
-const spineGeometry=new THREE.CylinderGeometry(.30,1,1,11,16);
-const spineVertices=spineGeometry.attributes.position;
-for(let i=0;i<spineVertices.count;i++){
- const x=spineVertices.getX(i),y=spineVertices.getY(i),z=spineVertices.getZ(i);
- const t=y+.5,a=Math.atan2(z,x);
- const taper=1+.24*Math.cos(5*a+8*t)+.19*Math.sin(t*10);
- spineVertices.setXYZ(i,x*taper+1.24*Math.sin(t*Math.PI),y,z*taper+.55*Math.sin(t*2*Math.PI));
+// Bowed, fluted skeletal tissue. Free branches taper into closed tips
+// instead of ending in flat discs; only structural grafts keep their width.
+const spineRadialSegments=11,spineSteps=16,treeCount=72;
+function makeSpine(isTip){
+ const samples=[];
+ if(isTip){
+  samples.push(new THREE.Vector2(0,-.536),new THREE.Vector2(.67,-.521));
+  for(let i=0;i<=spineSteps;i++){
+   const t=i/spineSteps,v=1-t;
+   samples.push(new THREE.Vector2(.18*v+.82*v**1.36,t-.5));
+  }
+ }else{
+  samples.push(new THREE.Vector2(0,-.529),new THREE.Vector2(.66,-.517));
+  for(let i=0;i<=spineSteps;i++){
+   const t=i/spineSteps;
+   samples.push(new THREE.Vector2(1-.70*t,t-.5));
+  }
+  samples.push(new THREE.Vector2(.20,.522),new THREE.Vector2(0,.533));
+ }
+ const geometry=new THREE.LatheGeometry(samples,spineRadialSegments);
+ const positions=geometry.attributes.position;
+ for(let i=0;i<positions.count;i++){
+  const x=positions.getX(i),y=positions.getY(i),z=positions.getZ(i);
+  const t=THREE.MathUtils.clamp(y+.5,0,1),a=Math.atan2(z,x);
+  const fluting=1+.24*Math.cos(5*a+8*t)+.19*Math.sin(t*10);
+  positions.setXYZ(i,x*fluting+1.24*Math.sin(t*Math.PI),y,z*fluting+.55*Math.sin(t*2*Math.PI));
+ }
+ geometry.computeVertexNormals();
+ return geometry;
 }
-spineGeometry.computeVertexNormals();
-const trunks=new THREE.InstancedMesh(spineGeometry,spectralSurface({roughness:.43,grain:1.3,glint:.54}),4*72);
-forest.add(trunks);
+const spineMaterial=spectralSurface({roughness:.43,grain:1.3,glint:.54});
+const trunks=new THREE.InstancedMesh(makeSpine(false),spineMaterial,treeCount);
+const shoots=new THREE.InstancedMesh(makeSpine(true),spineMaterial,3*treeCount);
+forest.add(trunks,shoots);
 const forks=[];
 const structurePalette=[0x59568d,0x4d7b9f,0x9464c5,0xb777ad,0x505ba1];
-let branchIndex=0;
-function branch(a,b,radius){
+let trunkIndex=0,shootIndex=0;
+function branch(a,b,radius,tip=false){
  transform.position.copy(a).lerp(b,.5);
  transform.quaternion.setFromUnitVectors(up,new THREE.Vector3().subVectors(b,a).normalize());
  transform.rotateY(between(0,6.28));
  transform.scale.set(radius,a.distanceTo(b),radius*.72);
  transform.updateMatrix();
- trunks.setMatrixAt(branchIndex,transform.matrix);
- trunks.setColorAt(branchIndex++,color.set(structurePalette[Math.floor(between(0,structurePalette.length))]));
+ const mesh=tip?shoots:trunks,index=tip?shootIndex++:trunkIndex++;
+ mesh.setMatrixAt(index,transform.matrix);
+ mesh.setColorAt(index,color.set(structurePalette[Math.floor(between(0,structurePalette.length))]));
 }
-for(let i=0;i<72;i++){
- const angle=between(0,Math.PI*2), radius=between(3.4,23);
- const x=i===0?1.9:Math.cos(angle)*radius, z=i===0?-2.6:Math.sin(angle)*radius;
+function spineGraft(t){
+ return new THREE.Vector3(1.24*Math.sin(t*Math.PI),t-.5,.55*Math.sin(t*Math.PI*2)).applyMatrix4(transform.matrix);
+}
+for(let i=0;i<treeCount;i++){
+ const angle=between(0,Math.PI*2),radius=between(3.4,23);
+ const x=i===0?1.9:Math.cos(angle)*radius,z=i===0?-2.6:Math.sin(angle)*radius;
  const base=new THREE.Vector3(x,terrain(x,z)+between(-.58,1.28),z);
  const outward=new THREE.Vector3(Math.cos(angle),0,Math.sin(angle));
  const joint=base.clone().addScaledVector(outward,between(-1.0,-.37));
@@ -904,8 +929,10 @@ for(let i=0;i<72;i++){
  const tip=joint.clone().addScaledVector(outward,between(.85,1.85));
  tip.y+=between(.3,1.45);
  const runner=base.clone().add(new THREE.Vector3(-.76,.07,.41));
- branch(base,joint,.24);branch(joint,crown,.165);branch(joint,tip,.136);
- branch(base.clone().lerp(joint,.44),runner,.14);
+ branch(base,joint,.24);
+ const runnerGraft=spineGraft(.44);
+ branch(joint,crown,.165,true);branch(joint,tip,.136,true);
+ branch(runnerGraft,runner,.14,true);
  if(i===0||radius<9)forks.push({base,joint,tip,crown});
 }
 
@@ -5424,7 +5451,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r19.01', samples:ordered.length,
+    revision:'autopoesis-dimension-r19.02', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
