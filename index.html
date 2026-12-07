@@ -240,7 +240,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r19.00</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r19.01</span></p>
  </div>
 </main>
 <p id="previewCaption" hidden></p>
@@ -949,7 +949,7 @@ forest.add(new THREE.Mesh(laminaGeometry,laminaMaterial));
 for(let i=0;i<Math.min(forks.length,11)*6+48*3;i++)random();
 
 const minerals=[
- {name:['Obsidiana','Obsidian'],body:0x171719,vein:0x44424a,light:0xb8f8f0,rough:.25,kind:'fracture',note:.75,cycle:15,reach:0.72,motif:0,process:['Soltar','Release'],intention:['Suelto lo que no es mío.','I let go of what is not mine.']},
+ {name:['Obsidiana','Obsidian'],body:0x040405,vein:0x1e1e22,light:0xb8f8f0,rough:.25,kind:'fracture',note:.75,cycle:15,reach:0.72,motif:0,process:['Soltar','Release'],intention:['Suelto lo que no es mío.','I let go of what is not mine.']},
  {name:['Jade','Jade'],body:0x397d56,vein:0x9bb997,light:0x91e6b4,rough:.36,kind:'rounded',note:1,cycle:19,reach:1.1,motif:1,process:['Enraizar','Take root'],intention:['Me afirmo en la tierra que me sostiene.','I root myself in the earth that holds me.']},
  {name:['Amatista','Amethyst'],body:0x5a2b96,vein:0xd59cf2,light:0xdc9bff,rough:.25,kind:'pointed',note:1.25,cycle:11,reach:0.91,motif:3,process:['Aquietar','Quiet'],intention:['Hago silencio para escuchar.','I make space for silence so I can listen.']},
  {name:['Lapislázuli','Lapis lazuli'],body:0x182e8f,vein:0xcda14e,light:0x75a5ff,rough:.53,kind:'flecked',note:.89,cycle:14,reach:1.32,motif:2,process:['Expresar','Express'],intention:['Digo con confianza lo que pienso.','I voice what I think with confidence.']},
@@ -962,7 +962,7 @@ let mineralIndex=0;
 const mineralName=()=>minerals[mineralIndex].name[lang.value==='es'?0:1];
 // Eight raw specimens: distinct geological habits rather than gemstone cuts.
 const mineralSurface=[
- {roughness:.22,metalness:.08}, {roughness:.57,metalness:0},
+ {roughness:.22,metalness:.45}, {roughness:.57,metalness:0},
  {roughness:.46,metalness:0}, {roughness:.71,metalness:.03},
  {roughness:.51,metalness:.055}, {roughness:.29,metalness:0,transparent:true,opacity:.91},
  {roughness:.43,metalness:0}, {roughness:.78,metalness:.035}
@@ -1027,8 +1027,9 @@ function buildMineral(spec,index){
  if(index===0){
   rock([.006,0,0],[.233,.223,.225],2.9,(x,y,z,n)=>{
    const rings=.5+.5*Math.sin(93*Math.hypot(x+.11,(y+.06)*.82)+z*2);
-   const rind=THREE.MathUtils.smoothstep(Math.abs(x)*.85+Math.abs(y)*.55,.13,.23)*(z<.14?.63:.20);
-   tone.copy(main).lerp(accent,.09+.27*rings+.11*n).lerp(oxide,rind*(.47+.53*n));
+   const rind=THREE.MathUtils.smoothstep(Math.abs(x)*.85+Math.abs(y)*.55,.13,.23)*(z<.14?1:.32);
+   // Black volcanic glass: keep shell marks and a charcoal rind, without brown.
+   tone.copy(main).lerp(accent,.018+.26*rings+.04*n+.13*rind);
   },5);
  }else if(index===1){
   const moss=new THREE.Color(0x5e753a),deep=new THREE.Color(0x183c26);
@@ -1084,7 +1085,7 @@ function buildMineral(spec,index){
 }
 const mineralMeshes=minerals.map(buildMineral);
 const obsidian = new THREE.Mesh(mineralMeshes[0],new THREE.MeshStandardMaterial({
- vertexColors:true,...mineralSurface[0],flatShading:true,emissive:0x8670b4,emissiveIntensity:.12
+ vertexColors:true,...mineralSurface[0],flatShading:true,emissive:0x1e1e22,emissiveIntensity:.035
 }));
 obsidian.position.copy(nodes[0]).add(new THREE.Vector3(0,.43,0));
 obsidian.scale.set(.79,1.38,.91);
@@ -3774,7 +3775,7 @@ function addCrystalSelector(){
   hit.userData.action='chooseMineral';hit.userData.mineral=index;
   const gem=new THREE.Mesh(mineralMeshes[index].clone(),new THREE.MeshStandardMaterial({
    vertexColors:true,roughness:mineralSurface[index].roughness,metalness:mineralSurface[index].metalness,
-   emissive:mineral.light,emissiveIntensity:selected?.225:.080,flatShading:true
+   emissive:index===0?mineral.vein:mineral.light,emissiveIntensity:index===0?.035:(selected?.225:.080),flatShading:true
   }));
   gem.scale.setScalar(selected?.178:.128);
   gem.rotation.set(.54,index*.73,-.14+index*.12);
@@ -5423,7 +5424,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r19.00', samples:ordered.length,
+    revision:'autopoesis-dimension-r19.01', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
