@@ -240,7 +240,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r19.06</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r19.08</span></p>
  </div>
 </main>
 <p id="previewCaption" hidden></p>
@@ -3454,77 +3454,13 @@ const mirrorRibbons=new THREE.Mesh(figureRibbon,new THREE.ShaderMaterial({
 mirrorRibbons.frustumCulled=false;mirrorRibbons.renderOrder=4;
 mirrorRoot.add(mirrorRibbons);
 
-const mirrorClosingUniforms={imprint:{value:0},unfold:{value:0},energy:{value:0}};
-const mirrorClosingGeometry=new THREE.BufferGeometry();
-{
- const positions=[],coordinates=[];
- const vertex=(x,y,z,u,v,kind)=>{positions.push(x,y,z);coordinates.push(u,v,kind);};
- // Two echo contours for the imprint, then separate branching paths for the response.
- for(let ring=0;ring<3;ring++){
-  const r=.12+ring*.089;
-  for(let i=0;i<96;i++){
-   const point=(j,side)=>{
-    const u=j/96,a=u*Math.PI*2,rad=r*(1+.08*Math.sin(a*5+ring))+.0065*side;
-    vertex(Math.cos(a)*rad,.11+Math.sin(a)*rad*1.09,.095+ring*.009,u,side,0);
-   };
-   point(i,-1);point(i+1,-1);point(i,1);point(i+1,-1);point(i+1,1);point(i,1);
-  }
- }
- const n=8;
- for(let k=0;k<n*3;k++){
-  const stem=k%n,branch=Math.floor(k/n),az=stem*2*Math.PI/n+.22,sign=branch===2?1:-1;
-  const sample=(u,side)=>{
-   const d=branch===0?u*.60:.33+u*.28;
-   const angle=az+.24*Math.sin(d*6+stem)+(branch===0?0:sign*u*.46);
-   vertex(Math.cos(angle)*d-Math.sin(angle)*.009*side,.11+Math.sin(angle)*d*.88+Math.cos(angle)*.009*side,
-    .11+u*.14,branch===0?u*.91:.45+u*.55,side,1);
-  };
-  for(let j=0;j<27;j++){
-   let u=j/27,v=(j+1)/27;
-   sample(u,-1);sample(v,-1);sample(u,1);sample(v,-1);sample(v,1);sample(u,1);
-  }
- }
- mirrorClosingGeometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
- mirrorClosingGeometry.setAttribute('signal',new THREE.Float32BufferAttribute(coordinates,3));
-}
-const mirrorClosingMesh=new THREE.Mesh(mirrorClosingGeometry,new THREE.ShaderMaterial({
- uniforms:mirrorClosingUniforms,transparent:true,depthWrite:false,side:THREE.DoubleSide,
- blending:THREE.AdditiveBlending,
- vertexShader:`
- attribute vec3 signal;varying vec3 v;
- void main(){v=signal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
- `,
- fragmentShader:`
- uniform float imprint,unfold,energy;varying vec3 v;
- void main(){
-  float edge=1.-smoothstep(.13,1.,abs(v.y));
-  vec3 color;
-  float alpha;
-  if(v.z<.5){color=vec3(.98,.73,.47);alpha=imprint*(.42+.58*pow(.5+.5*cos(v.x*50.),2.));}
-  else{
-   float d=v.x-unfold;
-   float head=exp(-d*d*190.);
-   float grown=1.-smoothstep(.005,.15,d);
-   color=mix(vec3(.13,.78,.67),vec3(.85,1.,.96),head);
-   alpha=energy*grown*(.57+.43*head);
-  }
-  gl_FragColor=vec4(color,edge*alpha);
-  #include <colorspace_fragment>
- }`
-}));
-mirrorClosingMesh.renderOrder=6.25;mirrorClosingMesh.visible=false;mirrorRoot.add(mirrorClosingMesh);
 let mirrorEndingSound=0,mirrorEndingStart=null;
 function updateMirrorEnding(age){
  if(mirrorEndingStart!==portalVoiceStart){mirrorEndingStart=portalVoiceStart;mirrorEndingSound=0;}
  const imprint=smooth(age,18.45,19.25)*(1-smooth(age,20.45,21.22));
  const energy=smooth(age,23.56,24.16)*(1-smooth(age,29.74,31.92));
- const unfold=smooth(age,23.6,28.46)*1.08;
- mirrorClosingUniforms.imprint.value=imprint;
- mirrorClosingUniforms.unfold.value=unfold;
- mirrorClosingUniforms.energy.value=energy;
- mirrorClosingMesh.visible=imprint>.001||energy>.001;
  if(age>=18&&age<32){
-  // Still the automatic pulse so the two images can be read as separate actions.
+  // Keep the portrait's timed lighting without drawing anything over the reflection.
   mirrorUniforms.renew.value=.75*smooth(age,24.10,28.88)*(1-smooth(age,30.8,32));
   mirrorRim.material.opacity=.30+.29*imprint+.32*energy;
   mirrorHalo.material.opacity=.18+.36*energy;
@@ -5532,7 +5468,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r19.06', samples:ordered.length,
+    revision:'autopoesis-dimension-r19.08', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
