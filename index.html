@@ -240,7 +240,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r19.02</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r19.04</span></p>
  </div>
 </main>
 <p id="previewCaption" hidden></p>
@@ -275,7 +275,7 @@ let mode='menu',session=null,vrReady=false,menuReady=false,menuRoot,menuButtons=
 const encounterDuration=24;
 const obsidianDuration=60;
 const fungiDuration=143;
-const guideStart=49,guideSpan=77;
+const guideStart=49,guideSpan=72;
 const fungiStart=encounterDuration+obsidianDuration;
 const closingStart=fungiStart+fungiDuration;
 const portalGateTime=closingStart-2.8;
@@ -448,29 +448,21 @@ class CosmoSound {
    return sum*Math.min(1,(2.25-t)*8);
   });
 
-  let guideAir=0;
-  this.spiritCalls=[
-   this.sample(5.1,t=>{
-    guideAir=.80*guideAir+.20*noise();
-    const rise=Math.sin(Math.PI*t/5.1)**1.65;
-    let beat=0;
-    for(const [i,f] of [146.8,196,220].entries()){
-     const tt=t-(.12+i*.54);
-     if(tt>0)beat+=(1-Math.exp(-tt*12))*Math.exp(-tt*1.05)*(.35*Math.sin(6.283*f*tt+.34*Math.sin(tt*5))+ .11*Math.sin(12.566*f*tt));
-    }
-    return rise*(beat+.62*guideAir+.18*Math.sin(6.283*(97*t-1.8*t*t)));
-   }),
-   this.sample(4.7,t=>{
-    const rise=Math.sin(Math.PI*t/4.7)**1.5;
-    let chime=0;
-    for(const [i,f] of [416,554,659,492].entries()){
-     const tt=t-(.09+i*.39);
-     if(tt>0)chime+=(1-Math.exp(-tt*22))*Math.exp(-tt*1.62)*
-      (.37*Math.sin(6.283*f*tt+.42*Math.sin(tt*14))+.14*Math.sin(6.283*f*1.411*tt));
-    }
-    return rise*(chime+.073*Math.sin(6.283*(197*t+6.1*t*t)));
-   })
-  ];
+  // Two signatures: warm wooden harmonics and a rising cascade of glass.
+  const guideNotes=[[196,293.66,392,523.25],[329.63,493.88,659.25,880,1174.66]];
+  this.spiritCalls=guideNotes.map((notes,id)=>this.sample(4.8,t=>{
+   let sum=0;
+   for(let i=0;i<notes.length;i++){
+    const d=t-.08-i*(id?.29:.38);
+    if(d<0)continue;
+    const phase=2*Math.PI*notes[i]*d+.19*Math.sin(d*(id?17:8));
+    const envelope=(1-Math.exp(-d*(id?32:23)))*Math.exp(-d*(1.27+i*.16));
+    const shimmer=Math.sin(phase*(id?2.011:1.999))*.19*Math.exp(-d*.72)
+      +Math.sin(phase*(id?3.018:2.52))*.065*Math.exp(-d*2.4);
+    sum+=envelope*(Math.sin(phase)*.66+shimmer)/(1+i*.27);
+   }
+   return .42*sum*(1-smooth(t,3.8,4.8));
+  }));
   this.meteorRush=this.sample(1.25,t=>{
    air=.79*air+.21*noise();
    const envelope=Math.sin(Math.PI*t/1.25)**2;
@@ -544,6 +536,7 @@ class CosmoSound {
    }
    reverb.buffer=impulse;wet.gain.value=.13;
    reverb.connect(wet).connect(this.master);this.reverb=reverb;
+   this.spiritWet=ctx.createGain();this.spiritWet.gain.value=.36;this.spiritWet.connect(reverb);
   }
   const source=ctx.createBufferSource();
   source.buffer=drone;source.loop=true;source.connect(this.bed);source.start();
@@ -554,14 +547,15 @@ class CosmoSound {
    p.connect(this.master);
    this.emitters.push(p);
   }
-  // Dry continuous guide tether plus a different call from each moving source.
+  // Dry HRTF trail preserves direction even with the soft wash behind each call.
   this.guideGains=[];
   for(let i=0;i<2;i++){
    const guide=ctx.createBufferSource(),gain=ctx.createGain();
    guide.buffer=this.sample(6,t=>{
-    const a=2*Math.PI*t/6,b=(i===0?180:323)*a;
-    const breath=.53+.25*Math.sin(3*a+i)+.16*Math.sin(7*a+.4*i);
-    return breath*(.18*Math.sin(b)+.13*Math.sin(b*2+.17*Math.sin(6*a))+.054*Math.sin((i===0?773:1261)*a));
+    const a=2*Math.PI*t/6,b=(i===0?1176:1978)*a;
+    const swell=(.52+.24*Math.cos(a*2+i)+.16*Math.sin(a*3))**2;
+    return swell*(.14*Math.sin(b+.22*Math.sin(a*3))+.11*Math.sin(b*2+.35*Math.sin(a*2))
+     +.05*Math.sin((i===0?2351:3951)*a)+.07*Math.sin((i===0?1762:2966)*a+.24*Math.sin(a*5)));
    },true);
    guide.loop=true;gain.gain.value=0;guide.connect(gain).connect(this.emitters[8+i]);guide.start();
    this.guideGains.push({gain:gain.gain,level:0});
@@ -644,6 +638,7 @@ class CosmoSound {
   }else{
    gain.connect(this.emitters[emitter]||this.master);
    if(this.reverb&&emitter<8)gain.connect(this.reverb);
+   else if(this.spiritWet&&(emitter===8||emitter===9))gain.connect(this.spiritWet);
   }
   source.onended=()=>{source.disconnect();gain.disconnect();panner?.disconnect();};
   source.start(this.ctx.currentTime+delay);
@@ -899,7 +894,7 @@ function makeSpine(isTip){
 }
 const spineMaterial=spectralSurface({roughness:.43,grain:1.3,glint:.54});
 const trunks=new THREE.InstancedMesh(makeSpine(false),spineMaterial,treeCount);
-const shoots=new THREE.InstancedMesh(makeSpine(true),spineMaterial,3*treeCount);
+const shoots=new THREE.InstancedMesh(makeSpine(true),spineMaterial,2*treeCount);
 forest.add(trunks,shoots);
 const forks=[];
 const structurePalette=[0x59568d,0x4d7b9f,0x9464c5,0xb777ad,0x505ba1];
@@ -928,12 +923,15 @@ for(let i=0;i<treeCount;i++){
  crown.y+=between(-1.28,1.92);
  const tip=joint.clone().addScaledVector(outward,between(.85,1.85));
  tip.y+=between(.3,1.45);
- const runner=base.clone().add(new THREE.Vector3(-.76,.07,.41));
  branch(base,joint,.24);
- const runnerGraft=spineGraft(.44);
- branch(joint,crown,.165,true);branch(joint,tip,.136,true);
- branch(runnerGraft,runner,.14,true);
- if(i===0||radius<9)forks.push({base,joint,tip,crown});
+ const leftGraft=spineGraft(.74),rightGraft=spineGraft(.87);
+ branch(leftGraft,crown,.165,true);
+ const crownLamina=spineGraft(.33);
+ branch(rightGraft,tip,.136,true);
+ const tipLamina=spineGraft(.30);
+ // Reserve the former runners' random samples so downstream assets stay put.
+ random();random();
+ if(i===0||radius<9)forks.push({base,joint,tip,crown,crownLamina,tipLamina});
 }
 
 // Folded laminae give the nearest organisms distinct silhouettes. They are
@@ -962,9 +960,9 @@ function lamina(root,end,width,roll){
   put(i,j);put(i+1,j+1);put(i,j+1);
  }
 }
-for(const {joint,tip,crown} of forks){
- lamina(joint.clone().lerp(tip,.22),tip,.27,between(-1,1));
- lamina(joint.clone().lerp(crown,.29),crown,.34,between(-1.1,1.1));
+for(const {tip,crown,tipLamina,crownLamina} of forks){
+ lamina(tipLamina,tip,.27,between(-1,1));
+ lamina(crownLamina,crown,.34,between(-1.1,1.1));
 }
 const laminaGeometry=new THREE.BufferGeometry();
 laminaGeometry.setAttribute('position',new THREE.Float32BufferAttribute(laminaPositions,3));
@@ -1437,8 +1435,13 @@ forest.add(ribbons);
 const spirits=[];
 const smokeTime={value:0};
 const spiritPathScratch=new THREE.Vector3(),spiritAudioPoint=new THREE.Vector3(),spiritLook=new THREE.Vector3();
-const spiritLastCall=[-1,-1],spiritCallAge=[-100,-100],spiritDelay=[0,7.65];
-const spiritCueTimes=[.25,15.5,28.25,41.0,54.0,61.9];
+const spiritLastCall=[-1,-1],spiritCallAge=[-100,-100],spiritDelay=[0,35];
+const spiritCueTimes=[.24,4.2,10.7,17.2,23.7,29.1];
+const spiritOrbitStart=4.75,spiritOrbitEnd=31.75;
+const spiritGuidePoint=new THREE.Vector3(),spiritGuideDir=new THREE.Vector3();
+const spiritGuideView=new THREE.Quaternion(),spiritGuideInv=new THREE.Quaternion();
+const spiritGuideOffset=new THREE.Vector3();
+const spiritSigns=[null,null],spiritChevrons=[null,null];
 const spiritOrigin=new THREE.Vector3(),spiritFacing=new THREE.Vector3(),spiritWorldRotation=new THREE.Quaternion();
 let spiritAnchored=false,spiritYaw=0;
 function resetSpiritApproach(){
@@ -1506,14 +1509,71 @@ function spiritPortrait(id,color){
  return face;
 }
 
-function spiritPath(u,index,target){
- // A readable close introduction, then one full orbit with true changes in elevation.
- const progress=smooth(u,.03,1);
- const turn=progress*Math.PI*2;
- const a=spiritYaw+(index===0?-.34-turn:.34+turn);
- const altitude=(index===0?5.75:-5.60)*Math.sin(turn)+.10;
- const radius=2.85+2.28*smooth(u,.075,.25)*(1-.89*smooth(u,.84,1))-.74*Math.abs(altitude)/6;
- return target.set(Math.sin(a)*radius,altitude,-Math.cos(a)*radius).add(spiritOrigin);
+function spiritPath(local,index,target){
+ const t=THREE.MathUtils.clamp((local-spiritOrbitStart)/(spiritOrbitEnd-spiritOrbitStart),0,1);
+ // Linear through the back of the space; eased only at departure and arrival.
+ const turn=Math.PI*2*(t-.77*Math.sin(2*Math.PI*t)/(2*Math.PI));
+ const reach=smooth(local,3.6,8.7)*(1-smooth(local,29.0,33.3));
+ const heading=spiritYaw+(index===0?-.29:.29);
+ const radius=3.02+2.50*reach;
+ if(index===0){
+  const a=heading-turn;
+  return target.set(Math.sin(a)*radius,.16+.35*Math.sin(turn*2)*reach,-Math.cos(a)*radius).add(spiritOrigin);
+ }
+ // A full vertical meridian. All motion stays in the scene, never on the camera.
+ const distance=radius*Math.cos(turn);
+ return target.set(Math.sin(heading)*distance,.13+radius*Math.sin(turn),-Math.cos(heading)*distance).add(spiritOrigin);
+}
+function makeSpiritSign(es){
+ const sign=makeWristLabel('',.45,.106,'600 48px "DM Sans",system-ui,sans-serif','#fbf1ff');
+ const ctx=sign.material.map.image.getContext('2d');
+ ctx.beginPath();if(ctx.roundRect)ctx.roundRect(9,15,622,120,50);else ctx.rect(9,15,622,120);
+ ctx.fillStyle='#19213bec';ctx.fill();ctx.strokeStyle='#bcd6f2b8';ctx.lineWidth=4;ctx.stroke();
+ ctx.fillStyle='#f5f0ff';ctx.font='600 67px "DM Sans",system-ui,sans-serif';
+ ctx.fillText(es?'Síguenos':'Follow us',320,76,505);
+ sign.material.map.needsUpdate=true;sign.visible=false;sign.frustumCulled=false;
+ scene.add(sign);
+ return sign;
+}
+function makeSpiritChevron(){
+ const shape=new THREE.Shape();
+ shape.moveTo(-.026,-.030);shape.lineTo(.018,0);shape.lineTo(-.026,.030);
+ shape.lineTo(-.010,.041);shape.lineTo(.050,0);shape.lineTo(-.010,-.041);shape.closePath();
+ const arrow=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshBasicMaterial({
+  color:0xffdabd,transparent:true,depthWrite:false,depthTest:false,toneMapped:false
+ }));
+ arrow.renderOrder=8.1;arrow.visible=false;arrow.frustumCulled=false;scene.add(arrow);
+ return arrow;
+}
+function updateSpiritSigns(show,age,eye,orientation,time){
+ for(let i=0;i<2;i++){if(spiritSigns[i])spiritSigns[i].visible=false;if(spiritChevrons[i])spiritChevrons[i].visible=false;}
+ if(!show)return;
+ const es=lang.value==='es',lng=es?0:1;
+ const i=age>=spiritDelay[1]?1:0,local=age-spiritDelay[i];
+ if(local<.75||local>32)return;
+ spiritPath(Math.max(i===0?spiritOrbitStart+2.4:10.4,local+1.35),i,spiritGuidePoint);
+ forest.localToWorld(spiritGuidePoint);
+ spiritGuideView.copy(orientation);spiritGuideInv.copy(spiritGuideView).invert();
+ spiritGuideDir.copy(spiritGuidePoint).sub(eye).applyQuaternion(spiritGuideInv).normalize();
+ const forward=-spiritGuideDir.z;
+ const offCenter=1-smooth(forward,.68,.94);
+ const welcome=smooth(local,.75,1.32)*(1-smooth(local,6.9,9.2));
+ const opacity=Math.max(welcome,offCenter*.83)*smooth(local,.75,1.32)*(1-smooth(local,30.4,32));
+ if(opacity<.015)return;
+ let dx=spiritGuideDir.x,dy=spiritGuideDir.y;
+ if(Math.hypot(dx,dy)<.14){if(i===0)dx=-.14;else dy=(local<18?1:-1)*.14;}
+ const angle=Math.atan2(dy,dx);
+ const sign=spiritSigns[lng]??(spiritSigns[lng]=makeSpiritSign(es));
+ const arrow=spiritChevrons[i]??(spiritChevrons[i]=makeSpiritChevron());
+ const sx=Math.cos(angle)*(.27+.20*offCenter),sy=Math.sin(angle)*(.16+.10*offCenter)+.10;
+ sign.position.copy(spiritGuideOffset.set(sx,sy,-1.72).applyQuaternion(spiritGuideView)).add(eye);
+ sign.quaternion.copy(spiritGuideView);sign.material.opacity=opacity*.9;sign.visible=true;
+ const pulse=.5+.5*Math.sin(time*4.4);
+ arrow.position.copy(spiritGuideOffset.set(sx+Math.cos(angle)*(.255+.038*pulse),
+  sy+Math.sin(angle)*(.092+.034*pulse),-1.716).applyQuaternion(spiritGuideView)).add(eye);
+ arrow.quaternion.copy(spiritGuideView);arrow.rotateZ(angle);
+ arrow.material.color.setHex(i===0?0xffd1a6:0xa2e3ff);
+ arrow.material.opacity=opacity*(.85+.15*pulse);arrow.visible=true;
 }
 for(let id=0;id<2;id++){
  const root=new THREE.Group(),color=id===0?0xf6a783:0x8dcbff;
@@ -1657,52 +1717,54 @@ function updateSkyEncounter(active,age,time,viewer){
  const orientation=viewer?.transform.orientation||camera.quaternion;
  spiritLook.set(eye.x,eye.y,eye.z);
  if(showGuides&&!spiritAnchored)anchorSpiritApproach(eye,orientation);
+ updateSpiritSigns(showGuides,guideAge,eye,orientation,time);
  const voiceActive=showGuides&&Boolean(narrationCue(false,'fungi',fungiStart+age,false));
  for(const [i,spirit] of spirits.entries()){
   const local=guideAge-spiritDelay[i];
-  const fade=showGuides?smooth(local,.40,1.48)*(1-smooth(local,64.8,67.15)):0;
+  const fade=showGuides?smooth(local,.40,1.48)*(1-smooth(local,32.0,34.2)):0;
   spirit.root.visible=spirit.trail.visible=fade>.002;
   if(!showGuides){
    spiritLastCall[i]=-1;spiritCallAge[i]=-100;
    soundtrack.guideLevel(i,0);
    continue;
   }
-  const stage=local/64;
-  spiritPath(stage,i,spirit.root.position);
+  const stage=local/spiritOrbitEnd;
+  spiritPath(local,i,spirit.root.position);
   let beat=-1;
   for(let k=0;k<spiritCueTimes.length;k++){if(local>=spiritCueTimes[k])beat=k;}
-  if(beat>=0&&beat!==spiritLastCall[i]&&local<63.5&&(audio||!soundtrack.enabled)){
+  if(beat>=0&&beat!==spiritLastCall[i]&&local<32&&(audio||!soundtrack.enabled)){
    spiritLastCall[i]=beat;
    if(local-spiritCueTimes[beat]<1.6){
     spiritCallAge[i]=local;
     if(audio){
      spirit.root.getWorldPosition(spiritAudioPoint);
      soundtrack.spatial(soundtrack.emitters[8+i],spiritAudioPoint.x,spiritAudioPoint.y,spiritAudioPoint.z);
-     soundtrack.play(soundtrack.spiritCalls[i],(i===0?.82:.75)*(voiceActive?.78:1),1,8+i);
+     soundtrack.play(soundtrack.spiritCalls[i],(i===0?.86:.79)*(voiceActive?.66:1),1,8+i);
     }
    }
   }
   if(audio){
-   const otherLocal=guideAge-spiritDelay[1-i];
-   const otherIntro=smooth(otherLocal,.20,.80)*(1-smooth(otherLocal,4.40,6.5));
-   const follow=(i===0?.32:.27)*(voiceActive?.47:1)*(1-.60*otherIntro);
-   soundtrack.guideLevel(i,follow*fade*(.81+.19*Math.sin(local*.81+i)));
+   const follow=(i===0?.30:.32)*(voiceActive?.42:1);
+   soundtrack.guideLevel(i,follow*fade*(.85+.15*Math.sin(local*.75+i)));
   }
   if(!spirit.root.visible)continue;
   const recent=local-spiritCallAge[i];
   const call=smooth(recent,.06,.70)*(1-smooth(recent,2.8,5.30));
   const introduction=smooth(local,.65,1.15)*(1-smooth(local,5.2,7.2));
-  const closingName=smooth(local,60,61.6)*(1-smooth(local,65,67));
+  const closingName=smooth(local,29.6,31.25)*(1-smooth(local,32.45,34.1));
   const crown=Math.pow(.5+.5*Math.cos(stage*Math.PI*7+i*2),2.3);
   const detail=Math.max(introduction,call*.98,.76+.21*crown);
   spirit.smoke.rotation.set(.18*Math.sin(time*.83+i),time*(i?.24:-.30),.30*Math.sin(time*.60+i));
   spirit.ribs.rotation.copy(spirit.smoke.rotation);
+  // Below the surface Varela remains legible as light through the terrain.
+  const throughGround=i===1&&spirit.root.position.y<terrain(spirit.root.position.x,spirit.root.position.z)+.35;
+  spirit.smoke.material.depthTest=spirit.ribs.material.depthTest=!throughGround;
   const haze=spirit.smoke.material.uniforms;
   haze.uPortrait.value=detail;haze.uFade.value=fade;haze.uContrast.value=roomContrast;
   spirit.ribs.material.opacity=(.12+.095*call)*fade*roomContrast;
   spirit.face.lookAt(spiritLook);
   spirit.face.rotateY(.075*Math.sin(time*.42+i));
-  spirit.face.material.depthTest=introduction<.14; // keep each first portrait readable against near foliage
+  spirit.face.material.depthTest=!throughGround&&introduction<.14; // keep each first portrait readable against near foliage
   spirit.face.renderOrder=introduction>.14?7.15:4.2;
   const portrait=spirit.face.material.uniforms;
   portrait.detail.value=detail;portrait.fade.value=fade;portrait.note.value=call;
@@ -1710,10 +1772,11 @@ function updateSkyEncounter(active,age,time,viewer){
   spirit.name.visible=spirit.name.material.opacity>.02;
   if(spirit.name.visible)spirit.name.lookAt(spiritLook);
   for(let j=0;j<72;j++){
-   spiritPath(stage-.155*(1-j/71),i,spiritPathScratch);
+   spiritPath(local-3.5*(1-j/71),i,spiritPathScratch);
    spirit.detail.setXYZ(j,spiritPathScratch.x,spiritPathScratch.y,spiritPathScratch.z);
   }
   spirit.detail.needsUpdate=true;
+  spirit.trail.material.depthTest=!throughGround;
   spirit.trail.material.opacity=(.14+.20*call)*fade*roomContrast;
  }
  if(!showGuides)spiritAnchored=false;
@@ -5451,7 +5514,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r19.02', samples:ordered.length,
+    revision:'autopoesis-dimension-r19.04', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
