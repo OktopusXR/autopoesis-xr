@@ -240,7 +240,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r18.98</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r19.00</span></p>
  </div>
 </main>
 <p id="previewCaption" hidden></p>
@@ -960,40 +960,148 @@ const minerals=[
 ];
 let mineralIndex=0;
 const mineralName=()=>minerals[mineralIndex].name[lang.value==='es'?0:1];
+// Eight raw specimens: distinct geological habits rather than gemstone cuts.
+const mineralSurface=[
+ {roughness:.22,metalness:.08}, {roughness:.57,metalness:0},
+ {roughness:.46,metalness:0}, {roughness:.71,metalness:.03},
+ {roughness:.51,metalness:.055}, {roughness:.29,metalness:0,transparent:true,opacity:.91},
+ {roughness:.43,metalness:0}, {roughness:.78,metalness:.035}
+];
 function buildMineral(spec,index){
- let geometry;
- if(spec.kind==='pointed'||spec.kind==='blade'){
-  const blade=spec.kind==='blade';
-  const profile=[[.13,-.20],[.19,-.11],[.175,.07],[.15,.16],[.015,blade?.34:.27]];
-  geometry=new THREE.LatheGeometry(profile.map(([x,y])=>new THREE.Vector2(x,y)),6);
-  geometry.scale(blade?.86:1,1,blade?.41:.96);
- }else geometry=new THREE.IcosahedronGeometry(.23,spec.kind==='rounded'?3:spec.kind==='fracture'?0:2);
- const pos=geometry.attributes.position,colors=[];
- const body=new THREE.Color(spec.body),vein=new THREE.Color(spec.vein),color=new THREE.Color();
- for(let i=0;i<pos.count;i++){
-  const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
-  const noise=Math.sin(x*73+y*271+z*149+index*3)*Math.cos(z*167-y*119);
-  const stratum=.5+.5*Math.sin(y*70+x*31+2*Math.sin(z*17));
-  const weight=spec.kind==='flecked'?THREE.MathUtils.smoothstep(noise,.62,.98):spec.kind==='banded'?stratum*.83:.23+.29*stratum+.11*noise;
-  color.copy(body).lerp(vein,weight);
-  colors.push(color.r,color.g,color.b);
+ const xyz=[],rgb=[],main=new THREE.Color(spec.body),accent=new THREE.Color(spec.vein),tone=new THREE.Color();
+ const slate=new THREE.Color(0x4d3c46),calcite=new THREE.Color(0xc7c2b5),smoke=new THREE.Color(0x777c81);
+ const brass=new THREE.Color(0xc4a36a),frost=new THREE.Color(0xf2f2ec),warm=new THREE.Color(0xbca895);
+ const oxide=new THREE.Color(0x624333),lapis=new THREE.Color(0x2144a1), graphite=new THREE.Color(0x383a3b);
+ function noise(x,y,z){return .5+.5*Math.sin(x*87+z*62+y*117+index*1.7)*Math.cos(z*89-y*56+x*34);}
+ function add(source,paint){
+  const g=source.index?source.toNonIndexed():source,p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+   const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+   paint(x,y,z,noise(x,y,z));xyz.push(x,y,z);rgb.push(tone.r,tone.g,tone.b);
+  }
+  if(source!==g)g.dispose();source.dispose();
  }
- geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
- return geometry;
+ function rock(center,scale,seed,paint,detail=2){
+  const g=new THREE.IcosahedronGeometry(1,detail),p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+   const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+   const f=1+.18*Math.sin(x*4.3+z*5.4+seed)*Math.cos(y*5.2-z*3.1)+.10*Math.sin(z*9.7+x*4.2-y*5.5+seed);
+   let xx=x*f,yy=y*f,zz=z*f;
+   if(index===0){
+    const shell=Math.hypot(x+.46,(y+.24)*.81);
+    xx-=.27*y;yy+=.12*x;
+    zz=Math.min(zz,.55+.17*Math.min(1.25,shell)+.038*Math.sin(28*shell));
+   }
+   if(index===4)yy=Math.max(-.64,Math.min(.65,yy+.24*x));
+   if(index===7){xx=Math.max(xx,-.66-.31*z);zz=Math.min(zz,.74-.24*y);}
+   p.setXYZ(i,center[0]+xx*scale[0],center[1]+yy*scale[1],center[2]+zz*scale[2]);
+  }
+  add(g,paint);
+ }
+ function prism(center,sides,angle,rings,paint,flat=.94,spin=0,tilt=0){
+  const v=[],tris=[];
+  const za=new THREE.Vector3(0,0,1),xa=new THREE.Vector3(1,0,0),origin=new THREE.Vector3(...center);
+  rings.forEach(([h,r,dx=0,dz=0],k)=>{
+   for(let j=0;j<sides;j++){
+    const a=spin+j*Math.PI*2/sides,ir=1+.12*Math.sin(j*3.41+angle*7.1);
+    v.push(new THREE.Vector3(Math.cos(a)*r*ir+dx,h+r*.11*Math.sin(j*2.9+k+angle),Math.sin(a)*r*ir*flat+dz)
+     .applyAxisAngle(za,angle).applyAxisAngle(xa,tilt).add(origin));
+   }
+  });
+  const tri=(a,b,c)=>{for(const i of [a,b,c])tris.push(...v[i].toArray());};
+  for(let k=0;k<rings.length-1;k++)for(let j=0;j<sides;j++){
+   const a=k*sides+j,b=k*sides+(j+1)%sides;
+   tri(a,a+sides,b);tri(b,a+sides,b+sides);
+  }
+  const upper=(rings.length-1)*sides;
+  for(let j=1;j<sides-1;j++){tri(0,j,j+1);tri(upper,upper+j+1,upper+j);}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(tris,3));add(g,paint);
+ }
+ function quartz(center,r,h,lean,purple,tilt=0){
+  prism(center,6,lean,[[0,r*.79],[h*.24,r],[h*.75,r*.93,r*.11],[h,r*.14,r*.19,-r*.09]],(x,y,z,n)=>{
+   const zone=THREE.MathUtils.clamp((y-center[1])/h,0,1);
+   if(purple)tone.copy(slate).lerp(main,.10+zone*.88).lerp(accent,Math.max(0,zone-.20)*(.34+n*.27));
+   else tone.copy(smoke).lerp(frost,.31+zone*.51+n*.10).lerp(warm,(1-zone)*.13);
+  },.93,lean*.37,tilt);
+ }
+ if(index===0){
+  rock([.006,0,0],[.233,.223,.225],2.9,(x,y,z,n)=>{
+   const rings=.5+.5*Math.sin(93*Math.hypot(x+.11,(y+.06)*.82)+z*2);
+   const rind=THREE.MathUtils.smoothstep(Math.abs(x)*.85+Math.abs(y)*.55,.13,.23)*(z<.14?.63:.20);
+   tone.copy(main).lerp(accent,.09+.27*rings+.11*n).lerp(oxide,rind*(.47+.53*n));
+  },5);
+ }else if(index===1){
+  const moss=new THREE.Color(0x5e753a),deep=new THREE.Color(0x183c26);
+  rock([0,-.018,0],[.234,.181,.205],6.3,(x,y,z,n)=>{
+   const grain=.5+.5*Math.sin(x*38+y*29-z*21+1.7*Math.sin(y*39+z*25));
+   tone.copy(deep).lerp(main,.23+.66*grain).lerp(moss,n*.47).lerp(warm,Math.max(0,-y-.044)*2.03*n);
+  },4);
+ }else if(index===2){
+  // Broken host, irregular cup rim, small natural quartz points opening toward viewer.
+  const host=(x,y,z,n)=>tone.copy(slate).lerp(smoke,.20+n*.41).lerp(warm,n*n*.36);
+  rock([.003,-.120,-.024],[.211,.085,.172],1.2,host,3);
+  rock([-.141,-.047,-.053],[.097,.129,.108],3.7,host,2);
+  rock([-.013,-.043,-.117],[.166,.129,.077],5.1,host,3);
+  for(const [x,y,z,r,h,a,t] of [[-.124,-.069,.056,.057,.134,.36,.17],[-.047,-.079,.087,.064,.170,.03,.34],[.065,-.073,.058,.059,.157,-.36,.36],[.128,-.094,-.013,.047,.116,-.42,.44],[-.099,-.063,-.047,.061,.207,.24,.43],[-.013,-.050,-.076,.075,.260,-.12,.39],[.075,-.067,-.073,.055,.208,-.26,.23],[.009,-.102,.012,.050,.154,.19,.39]])quartz([x,y,z],r,h,a,true,t);
+ }else if(index===3){
+  rock([0,-.012,0],[.222,.194,.194],4.2,(x,y,z,n)=>{
+   const vein=.5+.5*Math.sin(x*32+y*16-z*19+1.1*Math.sin(y*30+z*13));
+   tone.copy(main).lerp(lapis,.21+.46*n).lerp(calcite,THREE.MathUtils.smoothstep(vein,.88,.985)*(.26+n*.56));
+   if(n>.947&&vein<.89)tone.lerp(brass,.83);
+  },6);
+ }else if(index===4){
+  rock([0,-.032,0],[.249,.232,.191],8.1,(x,y,z,n)=>{
+   const stripe=.5+.5*Math.sin(y*94+x*39+z*15+1.1*Math.sin(x*26-z*12));
+   const silk=.5+.5*Math.sin(x*122+z*81+index);
+   tone.copy(main).lerp(oxide,.08+.31*n).lerp(accent,.08+.66*stripe*stripe+.10*silk);
+  },6);
+ }else if(index===5){
+  rock([-.014,-.146,0],[.171,.064,.136],3.6,(x,y,z,n)=>tone.copy(smoke).lerp(calcite,n*.59),3);
+  quartz([-.018,-.125,-.033],.093,.398,-.25,false,.17);
+  quartz([-.093,-.143,.041],.059,.232,.51,false,.30);
+  quartz([.082,-.139,-.031],.051,.235,-.54,false,-.28);
+ }else if(index===6){
+  // Selenite, not satin spar: layered, split tabular cleavage.
+  for(const [x,y,z,h,r,a,t] of [[-.067,-.166,.029,.342,.095,.51,.17],[-.037,-.156,-.022,.402,.103,.34,-.04],[.086,-.177,-.038,.300,.099,-.26,.18],[.104,-.157,.041,.234,.084,-.51,.18],[-.012,-.153,.080,.205,.112,.31,.27]]){
+   prism([x,y,z],4,a,[[0,r*.78],[h*.20,r],[h*.81,r*.94,.018],[h,r*.86,.025]],(xx,yy,zz,n)=>{
+    const seam=.5+.5*Math.sin((xx+zz)*182+yy*10);
+    tone.copy(smoke).lerp(frost,.53+.32*seam+.11*n).lerp(warm,(1-seam)*.18);
+   },.42,Math.PI/4,t);
+  }
+ }else{
+  const shade=(x,y,z,n)=>{
+   const layer=.5+.5*Math.sin(y*97+x*53-z*16);
+   tone.copy(main).lerp(graphite,.29+.28*n+.32*layer);
+  };
+  rock([0,-.019,0],[.219,.187,.21],5.6,shade,3);
+  rock([.117,-.052,.103],[.096,.079,.075],7.6,shade,2);
+  rock([-.134,.019,-.026],[.069,.109,.102],2.6,shade,1);
+ }
+ const result=new THREE.BufferGeometry();
+ result.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+ result.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+ result.computeVertexNormals();result.computeBoundingBox();result.computeBoundingSphere();return result;
 }
 const mineralMeshes=minerals.map(buildMineral);
 const obsidian = new THREE.Mesh(mineralMeshes[0],new THREE.MeshStandardMaterial({
- vertexColors:true,roughness:minerals[0].rough,metalness:.18,flatShading:true,emissive:0x8670b4,emissiveIntensity:.12
+ vertexColors:true,...mineralSurface[0],flatShading:true,emissive:0x8670b4,emissiveIntensity:.12
 }));
 obsidian.position.copy(nodes[0]).add(new THREE.Vector3(0,.43,0));
 obsidian.scale.set(.79,1.38,.91);
 obsidian.userData.action='advance';
 forest.add(obsidian);
 soundtrack.anchor(forest,obsidian);
-const fissure=new THREE.Line(new THREE.BufferGeometry().setFromPoints([
- new THREE.Vector3(-.094,-.144,.178),new THREE.Vector3(-.044,-.054,.219),
- new THREE.Vector3(.031,.014,.230),new THREE.Vector3(.061,.114,.195)
-]),new THREE.LineBasicMaterial({color:0xb8f8f0,transparent:true,opacity:0}));
+const fractureFace=new THREE.Mesh(mineralMeshes[0],obsidian.material);
+const fractureProbe=new THREE.Raycaster();
+const fractureCurve=new THREE.CatmullRomCurve3([
+ new THREE.Vector3(-.091,-.140,0),new THREE.Vector3(-.055,-.046,0),
+ new THREE.Vector3(.027,.012,0),new THREE.Vector3(.073,.120,0)
+]);
+const fissure=new THREE.Line(new THREE.BufferGeometry().setFromPoints(fractureCurve.getPoints(15).map(p=>{
+ fractureProbe.set(new THREE.Vector3(p.x,p.y,.65),new THREE.Vector3(0,0,-1));
+ const trace=fractureProbe.intersectObject(fractureFace,false)[0];
+ return p.setZ((trace?.point.z??.135)+.008);
+})),new THREE.LineBasicMaterial({color:0xb8f8f0,transparent:true,opacity:0}));
 obsidian.add(fissure);
 const mineralGlow=new THREE.PointLight(0x9bd9ff,0,2);
 mineralGlow.position.copy(obsidian.position).add(new THREE.Vector3(.08,.02,.09));
@@ -3528,10 +3636,12 @@ function chooseMineral(index){
  mineralIndex=(index+minerals.length)%minerals.length;
  const chosen=minerals[mineralIndex];
  obsidian.geometry=mineralMeshes[mineralIndex];
- obsidian.material.roughness=chosen.rough;
- obsidian.material.transparent=mineralIndex===5||mineralIndex===6;
- obsidian.material.opacity=mineralIndex===5?.61:mineralIndex===6?.78:1;
- obsidian.material.depthWrite=!obsidian.material.transparent;
+ const surface=mineralSurface[mineralIndex];
+ obsidian.material.roughness=surface.roughness;
+ obsidian.material.metalness=surface.metalness;
+ obsidian.material.transparent=Boolean(surface.transparent);
+ obsidian.material.opacity=surface.opacity??1;
+ obsidian.material.depthWrite=true;
  obsidian.material.needsUpdate=true;
  obsidian.material.emissive.setHex(chosen.vein);
  obsidianHalo.material.color.setHex(chosen.light);
@@ -3663,8 +3773,8 @@ function addCrystalSelector(){
   hit.position.set(x,y,.100);
   hit.userData.action='chooseMineral';hit.userData.mineral=index;
   const gem=new THREE.Mesh(mineralMeshes[index].clone(),new THREE.MeshStandardMaterial({
-   color:new THREE.Color(mineral.light).lerp(new THREE.Color(mineral.body),selected?.24:.58),
-   emissive:mineral.light,emissiveIntensity:selected?.66:.12,roughness:.39,metalness:.43,flatShading:true
+   vertexColors:true,roughness:mineralSurface[index].roughness,metalness:mineralSurface[index].metalness,
+   emissive:mineral.light,emissiveIntensity:selected?.225:.080,flatShading:true
   }));
   gem.scale.setScalar(selected?.178:.128);
   gem.rotation.set(.54,index*.73,-.14+index*.12);
@@ -5313,7 +5423,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r18.98', samples:ordered.length,
+    revision:'autopoesis-dimension-r19.00', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
