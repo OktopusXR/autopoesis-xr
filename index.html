@@ -240,7 +240,7 @@ canvas.webgl{touch-action:none}
     </nav>
    </section>
   </details>
-  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r19.04</span></p>
+  <p class="foot">META QUEST 3 · WEBXR · <span id="revision">autopoesis-dimension-r19.06</span></p>
  </div>
 </main>
 <p id="previewCaption" hidden></p>
@@ -862,6 +862,45 @@ for(let i=1;i<stones.count;i++){
  stone(i,Math.cos(angle)*r,Math.sin(angle)*r,between(.16,i<26?.88:.61));
 }
 
+// Continuous, closed silhouettes for the repeated sculptural trees.
+function closedGrowthTube(buffer,curve,widthAt,tint,{segments=22,sides=9,seed=0,glint=0x926dc8}={}){
+ const {vertices,indices,colors}=buffer;
+ const frame=curve.computeFrenetFrames(segments,false), base=vertices.length/3;
+ const center=new THREE.Vector3(),p=new THREE.Vector3(),shade=new THREE.Color();
+ const pigment=new THREE.Color(tint),edgePigment=new THREE.Color(glint);
+ for(let i=0;i<=segments;i++){
+  const t=i/segments;curve.getPointAt(t,center);
+  for(let j=0;j<sides;j++){
+   const a=2*Math.PI*j/sides;
+   const grain=.5+.5*Math.sin(34*t+3*a+seed);
+   const radius=widthAt(t)*(.87+.23*grain);
+   p.copy(center).addScaledVector(frame.normals[i],Math.cos(a)*radius)
+    .addScaledVector(frame.binormals[i],Math.sin(a)*radius);
+   vertices.push(...p.toArray());
+   shade.copy(pigment).lerp(edgePigment,.24*grain).multiplyScalar(.72+.32*grain);
+   colors.push(shade.r,shade.g,shade.b);
+   if(i<segments){
+    const v=base+i*sides+j,w=base+i*sides+(j+1)%sides;
+    indices.push(v,w,v+sides,w,w+sides,v+sides);
+   }
+  }
+ }
+ for(const end of [false,true]){
+  const first=base+(end?segments*sides:0),cap=vertices.length/3;
+  curve.getPointAt(end?1:0,center);vertices.push(...center.toArray());
+  colors.push(pigment.r,pigment.g,pigment.b);
+  for(let j=0;j<sides;j++){
+   const a=first+j,b=first+(j+1)%sides;
+   if(end)indices.push(cap,a,b);else indices.push(cap,b,a);
+  }
+ }
+}
+function growthGeometry({vertices,indices,colors}){
+ const g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+ g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+ g.setIndex(indices);g.computeVertexNormals();return g;
+}
 // Bowed, fluted skeletal tissue. Free branches taper into closed tips
 // instead of ending in flat discs; only structural grafts keep their width.
 const spineRadialSegments=11,spineSteps=16,treeCount=72;
@@ -2743,32 +2782,9 @@ const habitatSites=[
  [-1.80,-3.85,1.46,1], [2.22,-4.32,1.91,-1], [-3.35,-5.10,1.93,1],
  [3.65,-5.32,.82,-1], [-3.90,-.66,.79,-1], [3.86,1.60,1.18,1], [.38,-6.20,1.58,-1]
 ];
-const habitatVertices=[],habitatIndices=[],habitatColors=[],habitatPods=[];
-function addHabitatTube(points,baseWidth,tipWidth,tint){
- const curve=new THREE.CatmullRomCurve3(points);
- const longitudinal=22,sides=7,base=habitatVertices.length/3;
- const frame=curve.computeFrenetFrames(longitudinal,false);
- const center=new THREE.Vector3(),point=new THREE.Vector3();
- const pigment=new THREE.Color(tint),edgePigment=new THREE.Color(0x926dc8);
- const shade=new THREE.Color();
- for(let i=0;i<=longitudinal;i++){
-  const t=i/longitudinal;
-  curve.getPointAt(t,center);
-  for(let side=0;side<sides;side++){
-   const angle=side*2*Math.PI/sides;
-   const grain=.5+.5*Math.sin(t*47.+side*2.31+points[0].x*7.);
-   const radius=THREE.MathUtils.lerp(baseWidth,tipWidth,t)*(.80+.32*grain);
-   point.copy(center).addScaledVector(frame.normals[i],Math.cos(angle)*radius)
-    .addScaledVector(frame.binormals[i],Math.sin(angle)*radius);
-   habitatVertices.push(point.x,point.y,point.z);
-   shade.copy(pigment).lerp(edgePigment,Math.max(0,grain-.48)*1.25).multiplyScalar(.74+.38*grain);
-   habitatColors.push(shade.r,shade.g,shade.b);
-   if(i<longitudinal){
-    const a=base+i*sides+side,b=base+i*sides+(side+1)%sides;
-    habitatIndices.push(a,b,a+sides,b,b+sides,a+sides);
-   }
-  }
- }
+const habitatGrowth={vertices:[],indices:[],colors:[]},habitatPods=[];
+function addHabitatTube(curve,baseWidth,tint,seed){
+ closedGrowthTube(habitatGrowth,curve,t=>.003+baseWidth*(1-t)**1.35,tint,{segments:22,sides:8,seed});
 }
 const mossGeometry=new THREE.IcosahedronGeometry(1,1);
 const moss=new THREE.InstancedMesh(mossGeometry,new THREE.MeshStandardMaterial({
@@ -2851,24 +2867,30 @@ const habitatPodMaterials=[habitatPodMaterial,...[1,2].map(morph=>{
 })];
 for(const [index,[x,z,height,bend]] of habitatSites.entries()){
  const floor=terrain(x,z);
- const stem=new THREE.Vector3(x,floor,z);
+ const stem=new THREE.Vector3(x,floor-.24,z);
  const tip=new THREE.Vector3(x+bend*.18,floor+height,z-.16);
- addHabitatTube([stem,new THREE.Vector3(x-bend*.10,floor+height*.38,z-.03),tip],.16,.025,0x3c3067);
+ const main=new THREE.CatmullRomCurve3([stem,new THREE.Vector3(x-bend*.10,floor+height*.38,z-.03),tip]);
+ addHabitatTube(main,.165,0x3c3067,index);
+ const baseGraft=main.getPointAt(.16);
  for(let j=0;j<3;j++){
   const angle=index*1.31+j*2.17;
   const run=.69+j*.21;
   const endX=x+Math.cos(angle)*run,endZ=z+Math.sin(angle)*run;
-  const low=new THREE.Vector3(endX,terrain(endX,endZ)+.03,endZ);
-  const mid=stem.clone().lerp(low,.46);mid.y+=.23+j*.035;
-  addHabitatTube([stem,mid,low],.106-j*.018,.016,0x5c4895);
+  const ground=terrain(endX,endZ);
+  const low=new THREE.Vector3(endX,ground-.17,endZ);
+  const mid=baseGraft.clone().lerp(low,.46);mid.y=Math.max(mid.y,floor+.16+j*.025);
+  const shoulder=new THREE.Vector3(endX-Math.cos(angle)*.15,ground+.035,endZ-Math.sin(angle)*.15);
+  addHabitatTube(new THREE.CatmullRomCurve3([baseGraft,mid,shoulder,low]),.077-j*.013,0x5c4895,index+j);
  }
- const offshoot=new THREE.Vector3(x-bend*.31,floor+height*.65,z+.20);
- addHabitatTube([stem.clone().lerp(tip,.34),offshoot],.045,.010,0x504480);
- for(const [j,location] of [tip,offshoot].entries()){
+ // The crown stays on the main stem. Move the old side pod down onto the base,
+ // so the severed-looking side branch is gone from every repeated specimen.
+ const pebbleAngle=index*2.31+.8,podX=x+Math.cos(pebbleAngle)*.31,podZ=z+Math.sin(pebbleAngle)*.31;
+ const groundPod=new THREE.Vector3(podX,terrain(podX,podZ)+.13,podZ);
+ for(const [j,location] of [tip,groundPod].entries()){
   const pod=new THREE.Mesh(j===0?habitatFans[index%2]:habitatPodGeometry,habitatPodMaterials[(index+j*2)%habitatPodMaterials.length]);
-  pod.position.copy(location).add(new THREE.Vector3(0,j===0?.055:.028,0));
+  pod.position.copy(location).add(new THREE.Vector3(0,j===0?.025:0,0));
   pod.rotation.set(.28+j*.22,(index%3-1)*.48,bend*(.21+j*.28));
-  const size=j===0?(index<2?1.38:1.12+index%3*.18):.68;
+  const size=j===0?(index<2?1.38:1.12+index%3*.18):.60;
   pod.scale.setScalar(size);
   rhizomeHabitat.add(pod);
   habitatPods.push({mesh:pod,height:pod.position.y,size,phase:index*1.41+j*2.36});
@@ -2886,11 +2908,7 @@ for(const [index,[x,z,height,bend]] of habitatSites.entries()){
   moss.setColorAt(slot,mossTint.setHex([0x3d3278,0x6351a8,0x8358a1][j%3]));
  }
 }
-const habitatGeometry=new THREE.BufferGeometry();
-habitatGeometry.setAttribute('position',new THREE.Float32BufferAttribute(habitatVertices,3));
-habitatGeometry.setAttribute('color',new THREE.Float32BufferAttribute(habitatColors,3));
-habitatGeometry.setIndex(habitatIndices);
-habitatGeometry.computeVertexNormals();
+const habitatGeometry=growthGeometry(habitatGrowth);
 rhizomeHabitat.add(new THREE.Mesh(habitatGeometry,spectralSurface({
  vertexColors:true,roughness:.91,grain:3.1,glint:.16,side:THREE.DoubleSide
 })));
@@ -5514,7 +5532,7 @@ renderer.setAnimationLoop((now,frame)=>{
    encounterMeasured=true;
    const ordered=frameIntervals.slice().sort((a,b)=>a-b);
    if(ordered.length)console.info('[Cosmo Fungi] Entrega de cuadros XR', {
-    revision:'autopoesis-dimension-r19.04', samples:ordered.length,
+    revision:'autopoesis-dimension-r19.06', samples:ordered.length,
     medianMs:ordered[Math.floor(ordered.length*.5)],
     p95Ms:ordered[Math.floor(ordered.length*.95)]
    });
